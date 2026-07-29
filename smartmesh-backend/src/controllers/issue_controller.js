@@ -1,130 +1,74 @@
-const { User, Issue, Category } = require('../models');
+const issueService = require('../services/issue_service');
 
-// Yeni arıza kaydı oluşturan fonksiyon
-exports.createIssue = async (req, res) => {
+// Yeni arıza kaydı oluşturan fonksiyon (Multer Desteği Eklendi)
+exports.createIssue = async (req, res, next) => {
     try {
-        const { title, description, categoryId, latitude, longitude, citizenId, adressText } = req.body;
-        
-        // PostGIS için GeoJSON Point formatı oluşturuyoruz
-        const pointLocation = {
-            type: 'Point',
-            coordinates: [longitude, latitude] // Önce Boylam (longitude), sonra Enlem (latitude) yazılır!
-        };
+        // Form-data ile gelen metinsel veriler ve dosya bilgisi
+        const issueData = { ...req.body };
 
-        const newIssue = await Issue.create({
-            title, 
-            description, 
-            categoryId, 
-            latitude, 
-            longitude, 
-            citizenId, 
-            adressText, 
-            location: pointLocation // PostGIS formatına uygun veri
-        });
-        
+        // Eğer multer ile bir dosya yüklendiyse, dosya yolunu veriye ekliyoruz
+        if (req.file) {
+            issueData.imageUrl = `/uploads/${req.file.filename}`;
+        }
+
+        const newIssue = await issueService.createIssue(issueData);
         res.status(201).json({ mesaj: 'Arıza başarıyla oluşturuldu!', issue: newIssue });
     } catch (error) {
-        res.status(400).json({ error: 'Arıza oluşturulurken hata oluştu: ' + error.message });
+        next(error); // Global Error Handler'a yönlendiriyoruz
     }
 };
 
-// Tüm arıza kayıtlarını ilişkili verilerle birlikte listeleyen fonksiyon
-exports.getAllIssues = async (req, res) => {
+// Tüm arıza kayıtlarını listeleyen fonksiyon (Filtreleme Desteği Eklendi)
+exports.getAllIssues = async (req, res, next) => {
     try {
-        const issues = await Issue.findAll({
-            include: [
-                { model: User, as: 'citizen', attributes: ['id', 'name', 'email'] },
-                { model: User, as: 'assignedWorker', attributes: ['id', 'name', 'email'] },
-                { model: Category }
-            ]
-        });
+        // req.query parametrelerini service katmanına iletiyoruz (Örn: ?categoryId=1)
+        const issues = await issueService.getAllIssues(req.query);
         res.status(200).json(issues);
     } catch (error) {
-        res.status(500).json({ error: 'Arızalar getirilirken hata oluştu: ' + error.message });
+        next(error);
     }
 };
 
 // ID değerine göre tek bir arızanın detayını getiren fonksiyon
-exports.getIssueById = async (req, res) => {
+exports.getIssueById = async (req, res, next) => {
     try {
-        const issue = await Issue.findByPk(req.params.id, {
-            include: [
-                { model: User, as: 'citizen', attributes: ['id', 'name', 'email'] },
-                { model: User, as: 'assignedWorker', attributes: ['id', 'name', 'email'] },
-                { model: Category }
-            ]
-        });
-        
-        // Düzeltme: Arıza bulunamadıysa 404 dönmeli
-        if (!issue) {
-            return res.status(404).json({ hata: 'Arıza bulunamadı.' });
-        }  
-        
+        const issue = await issueService.getIssueById(req.params.id);
         res.status(200).json(issue);
     } catch (error) {
-        res.status(500).json({ hata: 'Arıza getirilirken hata oluştu: ' + error.message });
+        next(error);
     }
 };
 
 // Mevcut bir arıza kaydını güncelleyen fonksiyon
-exports.updateIssue = async (req, res) => {
+exports.updateIssue = async (req, res, next) => {
     try {
-        const issue = await Issue.findByPk(req.params.id);
-        if (!issue) {
-            return res.status(404).json({ hata: 'Arıza bulunamadı.' });
-        }
-
-        // Eğer istek içinde enlem ve boylam güncelleniyorsa location'ı da yeniden hesapla
-        let updateData = { ...req.body };
-        if (req.body.latitude && req.body.longitude) {
-            updateData.location = {
-                type: 'Point',
-                coordinates: [req.body.longitude, req.body.latitude]
-            };
-        }
-
-        await issue.update(updateData);
-        res.status(200).json({ mesaj: 'Arıza başarıyla güncellendi!', issue });
+        const updatedIssue = await issueService.updateIssue(req.params.id, req.body);
+        res.status(200).json({ mesaj: 'Arıza başarıyla güncellendi!', issue: updatedIssue });
     } catch (error) {
-        res.status(500).json({ hata: 'Arıza güncellenirken hata oluştu: ' + error.message });
+        next(error);
     }
 };
 
 // Belirli bir ID'ye sahip arıza kaydını silen fonksiyon
-exports.deleteIssue = async (req, res) => {
+exports.deleteIssue = async (req, res, next) => {
     try {
-        const issue = await Issue.findByPk(req.params.id);
-        if (!issue) {
-            return res.status(404).json({ hata: 'Arıza bulunamadı.' });
-        }
-        await issue.destroy();
+        await issueService.deleteIssue(req.params.id);
         res.status(200).json({ mesaj: 'Arıza başarıyla silindi.' });
     } catch (error) {
-        res.status(500).json({ hata: 'Arıza silinirken hata oluştu: ' + error.message });
+        next(error);
     }
 };
 
 // Bir arızayı saha çalışanına (worker) atayan fonksiyon
-exports.assignIssueToWorker = async (req, res) => {
+exports.assignIssueToWorker = async (req, res, next) => {
     try {
         const { id } = req.params;
         const { assignedWorkerId } = req.body;
         
-        const issue = await Issue.findByPk(id);
-        if (!issue) {
-            return res.status(404).json({ hata: 'Arıza bulunamadı.' });
-        }
+        const updatedIssue = await issueService.assignIssueToWorker(id, assignedWorkerId);
         
-        const worker = await User.findByPk(assignedWorkerId);
-        if (!worker || worker.role !== 'worker') {
-            return res.status(400).json({ hata: 'Geçersiz çalışan ID.' });
-        }
-        
-        issue.assignedWorkerId = assignedWorkerId;
-        await issue.save();
-        
-        res.status(200).json({ mesaj: 'Arıza başarıyla çalışana atandı.', issue });
+        res.status(200).json({ mesaj: 'Arıza başarıyla çalışana atandı.', issue: updatedIssue });
     } catch (error) {
-        res.status(500).json({ hata: 'Arıza çalışana atanırken hata oluştu: ' + error.message });
+        next(error);
     }
 };

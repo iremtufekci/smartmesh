@@ -1,7 +1,9 @@
-const express=require('express');
-const router=express.Router();
-const systemLogController=require('../controllers/system_log_controller');
+const express = require('express');
+const router = express.Router();
+const systemLogController = require('../controllers/system_log_controller');
+const { verifyToken, verifyRole } = require('../middlewares/auth_middleware'); // Güvenlik middleware'lerini dahil ettik
 
-router.get('/',systemLogController.getAllSystemLogs);
+// Sistem loglarını listeleme -> Sadece 'admin' erişebilir
+router.get('/', verifyToken, verifyRole('admin'), systemLogController.getAllSystemLogs);
 
-module.exports=router;
+module.exports = router;

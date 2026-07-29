@@ -1,3 +1,4 @@
+require('dotenv').config(); // .env dosyasını okuyabilmek için eklendi
 const app = require('./app');
 const { sequelize } = require('./models');
 

@@ -1,10 +1,37 @@
 const express = require('express');
+const cors = require('cors'); // CORS eklendi
+const helmet = require('helmet');
+const rateLimit = require('express-rate-limit');
 const app = express();
 
-// Middleware: Gelen JSON verilerini okuyabilmek için
+// CORS Ayarı (Frontend ile haberleşmeyi sağlar)
+app.use(cors());
+
+// 1. Güvenlik Başlıkları (Helmet)
+app.use(helmet());
+
+// 2. Rate Limiting (Aynı IP'den kısa sürede çok fazla istek atılmasını engeller)
+const limiter = rateLimit({
+    windowMs: 15 * 60 * 1000, // 15 dakika
+    max: 100, // Her IP için 15 dakikada maksimum 100 istek
+    message: { success: false, hata: 'Çok fazla istek gönderildi, lütfen daha sonra tekrar deneyin.' }
+});
+app.use('/api/', limiter); // Sadece /api rotaları için sınırlandırma uygula
+
+// Middleware'ler
+const requestLogger = require('./middlewares/logger_middleware');
+const errorHandler = require('./middlewares/error_middleware');
+
+// Gelen JSON verilerini okuyabilmek için
 app.use(express.json());
 
-// Rotaları (Routers) Dahil Et (Dosya adlarındaki _routers uzantısına ve src içinde olmalarına dikkat edildi)
+// Uploads klasörünü dış dünyaya açıyoruz
+app.use('/uploads', express.static('src/uploads'));
+
+// İstek loglama middleware'i (Tüm gelen istekleri yakalayıp veritabanına loglar)
+app.use(requestLogger);
+
+// Rotaları (Routers) Dahil Et
 const authRoutes = require('./routes/auth_routers');
 const userRoutes = require('./routes/user_routers');
 const issueRoutes = require('./routes/issue_routers');
@@ -24,5 +51,15 @@ app.use('/api/api-logs', apiRequestLogRoutes);
 app.get('/', (req, res) => {
     res.send('Belediye Arıza Takip Sistemi API Çalışıyor!');
 });
+
+// Bulunamayan rotalar için 404 middleware (Hata yakalayıcıdan hemen önce olmalı)
+app.use((req, res, next) => {
+    const error = new Error(`Aradığınız adres bulunamadı: ${req.originalUrl}`);
+    error.statusCode = 404;
+    next(error);
+});
+
+// Global Hata Yakalayıcı (Tüm rotalardan ve 404'ten sonra EN SONA eklenmelidir!)
+app.use(errorHandler);
 
 module.exports = app;

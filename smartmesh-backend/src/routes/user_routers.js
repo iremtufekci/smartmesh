@@ -1,11 +1,21 @@
-const express=require('express');
-const router=express.Router();
-const userController=require('../controllers/user_controller');
+const express = require('express');
+const router = express.Router();
+const userController = require('../controllers/user_controller');
+const { verifyToken, verifyRole } = require('../middlewares/auth_middleware');
 
-router.get('/',userController.getAllUsers);
-router.get('/:id',userController.getUserById);
-router.post('/',userController.createUser);
-router.put('/:id',userController.updateUser);
-router.delete('/:id',userController.deleteUser);
+// Tüm kullanıcıları listeleme -> Sadece 'admin' görebilir
+router.get('/', verifyToken, verifyRole('admin'), userController.getAllUsers);
 
-module.exports=router;
+// ID'ye göre kullanıcı detayı -> Giriş yapmış olmak şart
+router.get('/:id', verifyToken, userController.getUserById);
+
+// Yeni kullanıcı oluşturma (Eğer admin panelinden kullanıcı ekleniyorsa) -> Sadece 'admin' yapabilir
+router.post('/', verifyToken, verifyRole('admin'), userController.createUser);
+
+// Kullanıcı güncelleme -> Giriş yapmış olmak şart
+router.put('/:id', verifyToken, userController.updateUser);
+
+// Kullanıcı silme -> Sadece 'admin' silebilir
+router.delete('/:id', verifyToken, verifyRole('admin'), userController.deleteUser);
+
+module.exports = router;

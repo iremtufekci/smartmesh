@@ -1,0 +1,13 @@
+.citizen-container {
+    padding: 50px;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    text-align: center;
+    max-width: 800px;
+    margin: 50px auto;
+    background: #ffffff;
+    border-radius: 12px;
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.05);
+}
+.citizen-container h1 { font-size: 32px; color: #2ec4b6; margin-bottom: 15px; }
+.citizen-container p { color: #6c757d; font-size: 16px; margin-bottom: 30px; }
+.logout-btn { background-color: #dc3545; color: white; border: none; padding: 10px 20px; border-radius: 6px; font-weight: bold; cursor: pointer; }

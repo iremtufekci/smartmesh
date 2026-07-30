@@ -1,0 +1,272 @@
+body {
+    margin: 0;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    background-color: #f8f9fa;
+}
+
+.login-container {
+    display: flex;
+    height: 100vh;
+    width: 100vw;
+    overflow: hidden;
+}
+
+/* Sol Alan (Masaüstü için) */
+.login-left {
+    flex: 1;
+    background-color: #0b2545;
+    color: white;
+    padding: 60px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    position: relative;
+}
+
+.badge-version {
+    background: #134074;
+    padding: 6px 12px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: bold;
+    width: fit-content;
+    letter-spacing: 1px;
+}
+
+.left-content h1 {
+    font-size: 42px;
+    margin-bottom: 15px;
+    font-weight: 700;
+}
+
+.left-content p {
+    color: #8da9c4;
+    font-size: 16px;
+    line-height: 1.6;
+    max-width: 450px;
+}
+
+.system-status-box {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    padding: 20px;
+    border-radius: 10px;
+    max-width: 400px;
+}
+
+.status-header {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    color: #8da9c4;
+    margin-bottom: 10px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    padding-bottom: 8px;
+}
+
+.system-status-box ul {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    font-size: 13px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.dot {
+    height: 8px;
+    width: 8px;
+    background-color: #28a745;
+    border-radius: 50%;
+    display: inline-block;
+    margin-right: 8px;
+}
+
+/* Sağ Alan (Form Alanı) */
+.login-right {
+    flex: 1;
+    background-color: #ffffff;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 40px;
+    overflow-y: auto;
+}
+
+.form-wrapper {
+    width: 100%;
+    max-width: 420px;
+}
+
+.form-wrapper h2 {
+    font-size: 28px;
+    color: #0b2545;
+    margin-bottom: 5px;
+}
+
+.sub-text {
+    color: #6c757d;
+    font-size: 14px;
+    margin-bottom: 30px;
+}
+
+.input-label {
+    font-size: 11px;
+    font-weight: bold;
+    color: #495057;
+    letter-spacing: 0.5px;
+    display: block;
+    margin-bottom: 8px;
+}
+
+.input-field {
+    display: flex;
+    align-items: center;
+    background: #f8f9fa;
+    border: 1px solid #ced4da;
+    border-radius: 8px;
+    padding: 0 12px;
+    margin-bottom: 15px;
+}
+
+.input-field input {
+    width: 100%;
+    border: none;
+    background: transparent;
+    padding: 12px 10px;
+    font-size: 14px;
+    outline: none;
+}
+
+.icon {
+    font-size: 16px;
+}
+
+.label-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.forgot-link {
+    font-size: 12px;
+    color: #007bff;
+    text-decoration: none;
+}
+
+.remember-row {
+    margin-bottom: 25px;
+    font-size: 13px;
+    color: #495057;
+}
+
+.submit-btn {
+    width: 100%;
+    background-color: #0b2545;
+    color: white;
+    border: none;
+    padding: 14px;
+    border-radius: 8px;
+    font-weight: bold;
+    cursor: pointer;
+    font-size: 14px;
+    transition: background 0.3s;
+}
+
+.submit-btn:hover {
+    background-color: #134074;
+}
+
+.register-redirect {
+    margin-top: 30px;
+    text-align: center;
+    border-top: 1px dashed #dee2e6;
+    padding-top: 20px;
+}
+
+.register-redirect p {
+    font-size: 13px;
+    color: #6c757d;
+    margin-bottom: 10px;
+}
+
+.outline-btn {
+    width: 100%;
+    background: transparent;
+    border: 1px solid #0b2545;
+    color: #0b2545;
+    padding: 12px;
+    border-radius: 8px;
+    font-weight: bold;
+    cursor: pointer;
+    transition: all 0.3s;
+}
+
+.outline-btn:hover {
+    background: #0b2545;
+    color: white;
+}
+
+.footer-links {
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+    margin-top: 30px;
+    font-size: 10px;
+    color: #adb5bd;
+}
+
+.footer-links a {
+    color: #adb5bd;
+    text-decoration: none;
+}
+
+.message {
+    margin-top: 15px;
+    text-align: center;
+    font-size: 13px;
+    font-weight: bold;
+}
+
+.message.success { color: #28a745; }
+.message.error { color: #dc3545; }
+
+
+/* ========================================== */
+/* RESPONSIVE (MOBİL VE TABLET) UYUMLULUK     */
+/* ========================================== */
+
+/* Tabletler İçin (1024px ve altı) */
+@media screen and (max-width: 1024px) {
+    .login-left {
+        padding: 40px;
+    }
+    .left-content h1 {
+        font-size: 32px;
+    }
+}
+
+/* Telefonlar İçin (768px ve altı) */
+@media screen and (max-width: 768px) {
+    .login-container {
+        flex-direction: column;
+        height: auto;
+        min-height: 100vh;
+    }
+
+    /* Telefonda sol kurumsal paneli gizliyoruz ki form rahat sığsın */
+    .login-left {
+        display: none; 
+    }
+
+    .login-right {
+        padding: 20px;
+        width: 100%;
+        box-sizing: border-box;
+    }
+
+    .form-wrapper {
+        max-width: 100%;
+    }
+}

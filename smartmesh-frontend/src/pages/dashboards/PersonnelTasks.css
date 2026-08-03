@@ -1,0 +1,425 @@
+.personnel-tasks {
+    width: 100%;
+    position: relative;
+    padding-bottom: 20px;
+}
+
+.personnel-tasks-header {
+    display: flex;
+    align-items: baseline;
+    gap: 16px;
+    margin-bottom: 24px;
+    flex-wrap: wrap;
+}
+
+.personnel-tasks-header h1 {
+    font-size: 28px;
+    font-weight: 700;
+    color: #0f172a;
+    margin: 0;
+}
+
+.personnel-tasks-field-id {
+    font-size: 11px;
+    font-weight: 600;
+    color: #64748b;
+    font-family: ui-monospace, monospace;
+}
+
+.personnel-tasks-toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+}
+
+.personnel-tasks-status-filters {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.personnel-tasks-pill {
+    padding: 8px 18px;
+    border: 1px solid #e2e8f0;
+    background: white;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 700;
+    color: #64748b;
+    cursor: pointer;
+    font-family: inherit;
+    letter-spacing: 0.3px;
+    transition: 0.2s;
+}
+
+.personnel-tasks-pill:hover {
+    border-color: #002d54;
+    color: #002d54;
+}
+
+.personnel-tasks-pill.active {
+    background: #002d54;
+    color: white;
+    border-color: #002d54;
+}
+
+.personnel-tasks-toolbar-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.personnel-tasks-priority-select {
+    padding: 8px 14px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    font-size: 11px;
+    font-weight: 700;
+    color: #475569;
+    background: white;
+    font-family: inherit;
+    cursor: pointer;
+    letter-spacing: 0.3px;
+}
+
+.personnel-tasks-filter-icon {
+    width: 36px;
+    height: 36px;
+    border: 1px solid #cbd5e1;
+    background: white;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    color: #64748b;
+}
+
+.personnel-tasks-filter-icon svg {
+    width: 18px;
+    height: 18px;
+}
+
+.personnel-tasks-filter-icon:hover {
+    border-color: #002d54;
+    color: #002d54;
+}
+
+.personnel-tasks-table-card {
+    background: white;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    overflow: hidden;
+    margin-bottom: 24px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+}
+
+.personnel-tasks-table-wrap {
+    overflow-x: auto;
+}
+
+.personnel-tasks-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+
+.personnel-tasks-table thead {
+    background: #ebf4ff;
+}
+
+.personnel-tasks-table th {
+    text-align: left;
+    font-size: 10px;
+    font-weight: 700;
+    color: #64748b;
+    letter-spacing: 0.5px;
+    padding: 14px 16px;
+    border-bottom: 1px solid #dbeafe;
+    white-space: nowrap;
+}
+
+.personnel-tasks-table td {
+    padding: 16px;
+    border-bottom: 1px solid #f1f5f9;
+    color: #334155;
+    vertical-align: middle;
+}
+
+.personnel-tasks-table tbody tr:hover {
+    background: #fafbfc;
+}
+
+.personnel-tasks-dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    margin-right: 8px;
+    vertical-align: middle;
+}
+
+.personnel-tasks-dot.red { background: #ef4444; }
+.personnel-tasks-dot.blue { background: #3b82f6; }
+.personnel-tasks-dot.gray { background: #94a3b8; }
+.personnel-tasks-dot.green { background: #22c55e; }
+
+.personnel-tasks-id {
+    font-family: ui-monospace, monospace;
+    font-size: 12px;
+    font-weight: 600;
+    color: #475569;
+}
+
+.personnel-tasks-category {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+    color: #0f172a;
+}
+
+.personnel-tasks-category svg {
+    width: 16px;
+    height: 16px;
+    color: #64748b;
+    flex-shrink: 0;
+}
+
+.personnel-tasks-location,
+.personnel-tasks-due {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: #64748b;
+}
+
+.personnel-tasks-location svg,
+.personnel-tasks-due svg {
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+    color: #94a3b8;
+}
+
+.personnel-tasks-priority {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+}
+
+.personnel-tasks-priority.high {
+    background: #fee2e2;
+    color: #dc2626;
+}
+
+.personnel-tasks-priority.medium {
+    background: #dbeafe;
+    color: #1d4ed8;
+}
+
+.personnel-tasks-priority.low {
+    background: #f1f5f9;
+    color: #64748b;
+}
+
+.personnel-tasks-btn {
+    padding: 6px 16px;
+    border-radius: 6px;
+    font-size: 10px;
+    font-weight: 700;
+    cursor: pointer;
+    font-family: inherit;
+    letter-spacing: 0.4px;
+    white-space: nowrap;
+}
+
+.personnel-tasks-btn--primary {
+    background: #002d54;
+    color: white;
+    border: none;
+}
+
+.personnel-tasks-btn--primary:hover {
+    background: #003d6e;
+}
+
+.personnel-tasks-btn--outline {
+    background: white;
+    color: #002d54;
+    border: 1px solid #002d54;
+}
+
+.personnel-tasks-btn--outline:hover {
+    background: #f0f7ff;
+}
+
+.personnel-tasks-pagination {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 14px 20px;
+    border-top: 1px solid #f1f5f9;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.personnel-tasks-pagination span {
+    font-size: 11px;
+    font-weight: 600;
+    color: #64748b;
+    letter-spacing: 0.3px;
+}
+
+.personnel-tasks-pagination strong {
+    color: #0f172a;
+}
+
+.personnel-tasks-pages {
+    display: flex;
+    gap: 4px;
+}
+
+.personnel-tasks-page {
+    width: 32px;
+    height: 32px;
+    border: 1px solid #e2e8f0;
+    background: white;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #475569;
+    cursor: pointer;
+    font-family: inherit;
+}
+
+.personnel-tasks-page.active {
+    background: #002d54;
+    color: white;
+    border-color: #002d54;
+}
+
+.personnel-tasks-summary {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 20px;
+}
+
+.personnel-tasks-summary-card {
+    background: white;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 22px 24px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+    border-top: 4px solid #002d54;
+}
+
+.personnel-tasks-summary-card--red {
+    border-top-color: #ef4444;
+}
+
+.personnel-tasks-summary-card--red h2 {
+    color: #dc2626;
+}
+
+.personnel-tasks-summary-card--blue {
+    border-top-color: #3b82f6;
+}
+
+.personnel-tasks-summary-card--blue h2 {
+    color: #1d4ed8;
+}
+
+.personnel-tasks-summary-card--navy {
+    border-top-color: #002d54;
+}
+
+.personnel-tasks-summary-label {
+    display: block;
+    font-size: 10px;
+    font-weight: 700;
+    color: #64748b;
+    letter-spacing: 0.5px;
+    margin-bottom: 8px;
+}
+
+.personnel-tasks-summary-card h2 {
+    font-size: 32px;
+    font-weight: 700;
+    color: #0f172a;
+    margin: 0 0 4px 0;
+    line-height: 1;
+}
+
+.personnel-tasks-summary-card p {
+    font-size: 12px;
+    color: #64748b;
+    margin: 0;
+}
+
+.personnel-tasks-fab {
+    position: fixed;
+    bottom: 32px;
+    right: 32px;
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    background: #002d54;
+    color: white;
+    border: none;
+    cursor: pointer;
+    box-shadow: 0 4px 16px rgba(0, 45, 84, 0.35);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 10;
+}
+
+.personnel-tasks-fab svg {
+    width: 24px;
+    height: 24px;
+}
+
+.personnel-tasks-fab:hover {
+    background: #003d6e;
+}
+
+@media (max-width: 1100px) {
+    .personnel-tasks-summary {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 768px) {
+    .personnel-tasks-toolbar {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .personnel-tasks-toolbar-right {
+        justify-content: space-between;
+    }
+
+    .personnel-tasks-priority-select {
+        flex: 1;
+    }
+
+    .personnel-tasks-table th:nth-child(2),
+    .personnel-tasks-table td:nth-child(2),
+    .personnel-tasks-table th:nth-child(5),
+    .personnel-tasks-table td:nth-child(5) {
+        display: none;
+    }
+
+    .personnel-tasks-fab {
+        bottom: 20px;
+        right: 20px;
+    }
+}

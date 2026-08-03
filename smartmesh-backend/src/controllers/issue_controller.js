@@ -72,3 +72,12 @@ exports.assignIssueToWorker = async (req, res, next) => {
         next(error);
     }
 };
+
+exports.getMyIssueStats = async (req, res, next) => {
+    try {
+        const stats = await issueService.getCitizenIssueStats(req.user.id);
+        res.status(200).json(stats);
+    } catch (error) {
+        next(error);
+    }
+};

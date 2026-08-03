@@ -113,6 +113,7 @@ class IssueService {
         
         return issue;
     }
+    
 }
 
 module.exports = new IssueService();

@@ -6,6 +6,7 @@ const { verifyToken, verifyRole } = require('../middlewares/auth_middleware');
 
 // Herkes arızaları listeleyebilir ve detay görebilir (Token istemiyoruz)
 router.get('/', issueController.getAllIssues);
+router.get('/my/stats', verifyToken, issueController.getMyIssueStats);
 router.get('/:id', issueController.getIssueById);
 
 // Yeni arıza oluşturmak için sisteme giriş yapmış olmak şart (verifyToken ve Multer eklendi)

@@ -1,13 +1,24 @@
-.superadmin-container {
-    padding: 50px;
-    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-    text-align: center;
-    max-width: 800px;
-    margin: 50px auto;
-    background: #ffffff;
-    border-radius: 12px;
-    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.05);
+.superadmin-dashboard {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    width: 100%;
+    background: #f4f7fb;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
-.superadmin-container h1 { font-size: 32px; color: #7209b7; margin-bottom: 15px; }
-.superadmin-container p { color: #6c757d; font-size: 16px; margin-bottom: 30px; }
-.logout-btn { background-color: #dc3545; color: white; border: none; padding: 10px 20px; border-radius: 6px; font-weight: bold; cursor: pointer; }
+
+.superadmin-content {
+    flex: 1;
+    padding: 28px 30px;
+    overflow-x: hidden;
+    max-width: 1400px;
+    width: 100%;
+    margin: 0 auto;
+    box-sizing: border-box;
+}
+
+@media (max-width: 768px) {
+    .superadmin-content {
+        padding: 20px 16px;
+    }
+}

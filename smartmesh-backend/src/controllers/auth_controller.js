@@ -19,3 +19,18 @@ exports.register = async (req, res) => {
         res.status(400).json({ hata: 'Kayıt yapılırken hata oluştu: ' + error.message });
     }
 };
+exports.testLogin = async (req, res) => {
+    try {
+        const { role } = req.params;
+        const result = await authService.testLoginByRole(role);
+        
+        res.status(200).json({ 
+            mesaj: result.message, 
+            token: result.token,
+            role: result.user.role,
+            fullName: result.user.name 
+        });
+    } catch (error) {
+        res.status(404).json({ hata: error.message });
+    }
+};

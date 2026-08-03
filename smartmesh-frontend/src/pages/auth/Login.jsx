@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom'; // 1. Router yönlendiricisi eklendi
+import { useNavigate } from 'react-router-dom';
 import API from '../../services/api';
 import './Login.css';
 
 export default function Login() {
-    const navigate = useNavigate(); // 2. navigate fonksiyonu tanımlandı
+    const navigate = useNavigate();
     const [formData, setFormData] = useState({
         email: '',
         password: ''
@@ -26,28 +26,49 @@ export default function Login() {
             setMessage('Giriş başarılı! Yönlendiriliyorsunuz...');
             localStorage.setItem('token', response.data.token);
             
-            const userRole = response.data.role || 'citizen';
+            const userRole = response.data.user?.role || response.data.role || 'citizen';
+            const userName = response.data.user?.name || 'Kullanıcı';
+            
             localStorage.setItem('role', userRole);
+            localStorage.setItem('userName', userName);
 
-            // Gerçek girişte rolüne göre yönlendirme
             setTimeout(() => {
                 redirectByRole(userRole);
             }, 1000);
 
         } catch (error) {
-            setMessage(error.response?.data?.hata || 'Giriş yapılırken bir hata oluştu.');
+            setMessage(error.response?.data?.error || error.response?.data?.hata || 'Giriş yapılırken bir hata oluştu.');
         }
     };
 
-    // Roller için yönlendirme fonksiyonu (Test butonları da bunu kullanacak)
+    // Test butonları için backend'deki /test-login/:role endpoint'ine istek atan fonksiyon
+    const handleTestLogin = async (role) => {
+        try {
+            const response = await API.post(`/auth/test-login/${role}`);
+
+            localStorage.setItem('token', response.data.token);
+            localStorage.setItem('role', response.data.role);
+            localStorage.setItem('userName', response.data.fullName);
+
+            setMessage(`Test girişi başarılı (${role})! Yönlendiriliyor...`);
+
+            setTimeout(() => {
+                redirectByRole(role);
+            }, 800);
+
+        } catch (error) {
+            alert(error.response?.data?.hata || 'Test giriş başarısız! Veritabanında bu rolde kullanıcı olduğundan emin olun.');
+        }
+    };
+
+    // Ortak yönlendirme fonksiyonu (Backend ile birebir uyumlu)
     const redirectByRole = (role) => {
-        localStorage.setItem('role', role);
-        if (role === 'superadmin') {
+        if (role === 'super_admin') {
             navigate('/superadmin-dashboard');
         } else if (role === 'admin') {
             navigate('/admin-dashboard');
-        } else if (role === 'personnel') {
-            navigate('/personnel-dashboard');
+        } else if (role === 'worker') {
+            navigate('/personnel-dashboard'); // Personel paneli rotan `/personnel-dashboard` ise bu kalabilir
         } else {
             navigate('/citizen-dashboard');
         }
@@ -125,20 +146,19 @@ export default function Login() {
 
                     {message && <p className={`message ${message.includes('başarılı') ? 'success' : 'error'}`}>{message}</p>}
 
-                    {/* GEÇİCİ ROL TEST BUTONLARI */}
+                    {/* GEÇİCİ ROL TEST BUTONLARI (Backend rolleriyle eşitlendi: super_admin, admin, worker, citizen) */}
                     <div className="role-test-container">
                         <p className="test-title">Hızlı Test Paneli (Geçici Butonlar):</p>
                         <div className="role-test-buttons">
-                            <button type="button" className="test-btn superadmin" onClick={() => redirectByRole('superadmin')}>Süper Admin</button>
-                            <button type="button" className="test-btn admin" onClick={() => redirectByRole('admin')}>Admin</button>
-                            <button type="button" className="test-btn personnel" onClick={() => redirectByRole('personnel')}>Saha Personeli</button>
-                            <button type="button" className="test-btn citizen" onClick={() => redirectByRole('citizen')}>Vatandaş</button>
+                            <button type="button" className="test-btn superadmin" onClick={() => handleTestLogin('super_admin')}>Süper Admin</button>
+                            <button type="button" className="test-btn admin" onClick={() => handleTestLogin('admin')}>Admin</button>
+                            <button type="button" className="test-btn personnel" onClick={() => handleTestLogin('worker')}>Saha Personeli</button>
+                            <button type="button" className="test-btn citizen" onClick={() => handleTestLogin('citizen')}>Vatandaş</button>
                         </div>
                     </div>
 
                     <div className="register-redirect">
                         <p>Henüz bir hesabınız yok mu?</p>
-                        {/* 3. window.location yerine navigate kullanıldı */}
                         <button type="button" className="outline-btn" onClick={() => navigate('/register')}>
                             YENİ HESAP OLUŞTUR
                         </button>

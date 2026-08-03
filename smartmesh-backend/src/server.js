@@ -4,15 +4,16 @@ const { sequelize } = require('./models');
 
 const PORT = process.env.PORT || 3000;
 
-// Veritabanı bağlantısını kontrol et ve sunucuyu başlat
-sequelize.authenticate()
+// authenticate yerine sync kullanıyoruz. 
+// { alter: true } parametresi modellerdeki değişiklikleri veritabanına otomatik yansıtır.
+sequelize.sync({ alter: true })
     .then(() => {
-        console.log('Veritabanı bağlantısı başarıyla sağlandı.');
+        console.log('Veritabanı bağlantısı sağlandı ve tablolar başarıyla oluşturuldu/güncellendi!');
         
         app.listen(PORT, () => {
             console.log(`Sunucu ${PORT} portunda başarıyla çalışıyor...`);
         });
     })
     .catch(err => {
-        console.error('Veritabanına bağlanırken hata oluştu:', err);
+        console.error('Veritabanına bağlanırken veya tabloları oluştururken hata oluştu:', err);
     });

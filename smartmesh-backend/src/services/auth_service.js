@@ -25,6 +25,33 @@ class  AuthService {
     const hashedPassword = await bcrypt.hash(password, 10);
     return await User.create({ name, email, password: hashedPassword, role });
 }
+// Belirtilen role göre test (şifresiz) giriş fonksiyonu
+    async testLoginByRole(role) {
+        // Sequelize kullanarak o role ait ilk kullanıcıyı buluyoruz
+        const user = await User.findOne({ where: { role } });
+        
+        if (!user) {
+            throw new Error(`Veritabanında '${role}' rolüne sahip kullanıcı bulunamadı.`);
+        }
+
+        // Normal girişle birebir aynı token yapısını üretiyoruz
+        const token = jwt.sign(
+            { id: user.id, role: user.role },
+            process.env.JWT_SECRET || 'gizli_anahtar',
+            { expiresIn: '1d' }
+        );
+
+        return { 
+            message: 'Test girişi başarılı!', 
+            token, 
+            user: {
+                id: user.id,
+                name: user.name,
+                email: user.email,
+                role: user.role
+            } 
+        };
+    }
 }
 module.exports=new AuthService();
 

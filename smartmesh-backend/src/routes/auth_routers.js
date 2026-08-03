@@ -1,8 +1,11 @@
-const express=require('express');
-const router=express.Router();
-const authController=require('../controllers/auth_controller');
+const express = require('express');
+const router = express.Router();
+const authController = require('../controllers/auth_controller');
 
-router.post('/login',authController.login);
-router.post('/register',authController.register);
+router.post('/login', authController.login);
+router.post('/register', authController.register);
 
-module.exports=router;
+// Yeni eklenen test giriş rotası (Rol parametresi alır: citizen, admin vb.)
+router.post('/test-login/:role', authController.testLogin);
+
+module.exports = router;

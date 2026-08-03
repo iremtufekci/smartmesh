@@ -1,0 +1,517 @@
+.superadmin-logs {
+    width: 100%;
+}
+
+.superadmin-logs-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 20px;
+    margin-bottom: 24px;
+    flex-wrap: wrap;
+}
+
+.superadmin-logs-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 10px;
+    font-weight: 700;
+    color: #1e3a8a;
+    background: #eff6ff;
+    padding: 4px 10px;
+    border-radius: 6px;
+    margin-bottom: 10px;
+    font-family: ui-monospace, monospace;
+    letter-spacing: 0.3px;
+}
+
+.superadmin-logs-tag-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #3b82f6;
+}
+
+.superadmin-logs-header h1 {
+    font-size: 28px;
+    font-weight: 700;
+    color: #0f172a;
+    margin: 0 0 8px 0;
+}
+
+.superadmin-logs-header p {
+    margin: 0;
+    font-size: 14px;
+    color: #64748b;
+    max-width: 620px;
+    line-height: 1.5;
+}
+
+.superadmin-logs-live {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-shrink: 0;
+}
+
+.superadmin-logs-toggle-label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #334155;
+    cursor: pointer;
+}
+
+.superadmin-logs-toggle {
+    width: 44px;
+    height: 24px;
+    border-radius: 12px;
+    background: #cbd5e1;
+    border: none;
+    padding: 2px;
+    cursor: pointer;
+    transition: background 0.2s;
+}
+
+.superadmin-logs-toggle.on {
+    background: #1e3a8a;
+}
+
+.superadmin-logs-toggle-knob {
+    display: block;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: white;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
+    transition: transform 0.2s;
+}
+
+.superadmin-logs-toggle.on .superadmin-logs-toggle-knob {
+    transform: translateX(20px);
+}
+
+.superadmin-logs-realtime {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #475569;
+    background: white;
+    border: 1px solid #e2e8f0;
+    padding: 6px 12px;
+    border-radius: 8px;
+}
+
+.superadmin-logs-realtime-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #ef4444;
+    animation: superadmin-logs-pulse 1.5s infinite;
+}
+
+@keyframes superadmin-logs-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+}
+
+.superadmin-logs-filters {
+    background: white;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 20px 24px;
+    margin-bottom: 20px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+}
+
+.superadmin-logs-filter-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 16px;
+    margin-bottom: 16px;
+}
+
+.superadmin-logs-field label {
+    display: block;
+    font-size: 10px;
+    font-weight: 700;
+    color: #64748b;
+    letter-spacing: 0.4px;
+    margin-bottom: 6px;
+    text-transform: uppercase;
+}
+
+.superadmin-logs-field select,
+.superadmin-logs-search input {
+    width: 100%;
+    padding: 9px 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    font-size: 13px;
+    color: #334155;
+    background: #f8fafc;
+    font-family: inherit;
+    box-sizing: border-box;
+}
+
+.superadmin-logs-search {
+    position: relative;
+}
+
+.superadmin-logs-search svg {
+    position: absolute;
+    left: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 16px;
+    height: 16px;
+    color: #94a3b8;
+}
+
+.superadmin-logs-search input {
+    padding-left: 34px;
+}
+
+.superadmin-logs-active-filters {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding-top: 14px;
+    border-top: 1px solid #f1f5f9;
+}
+
+.superadmin-logs-chips {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.superadmin-logs-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    font-weight: 600;
+    color: #1e3a8a;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    padding: 4px 10px;
+    border-radius: 6px;
+}
+
+.superadmin-logs-chip button {
+    background: none;
+    border: none;
+    color: #64748b;
+    cursor: pointer;
+    font-size: 14px;
+    line-height: 1;
+    padding: 0;
+}
+
+.superadmin-logs-clear {
+    background: none;
+    border: none;
+    color: #64748b;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+    white-space: nowrap;
+}
+
+.superadmin-logs-clear:hover {
+    color: #1e3a8a;
+    text-decoration: underline;
+}
+
+.superadmin-logs-table-card {
+    background: white;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    overflow: hidden;
+    margin-bottom: 20px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+}
+
+.superadmin-logs-table-wrap {
+    overflow-x: auto;
+}
+
+.superadmin-logs-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+
+.superadmin-logs-table thead {
+    background: #f0f7ff;
+}
+
+.superadmin-logs-table th {
+    text-align: left;
+    font-size: 10px;
+    font-weight: 700;
+    color: #64748b;
+    letter-spacing: 0.5px;
+    padding: 12px 16px;
+    border-bottom: 1px solid #e2e8f0;
+    white-space: nowrap;
+}
+
+.superadmin-logs-table td {
+    padding: 14px 16px;
+    border-bottom: 1px solid #f8fafc;
+    color: #334155;
+    vertical-align: middle;
+}
+
+.superadmin-logs-table tbody tr:hover {
+    background: #fafbfc;
+}
+
+.superadmin-logs-table tbody tr.critical-row {
+    background: #fef2f2;
+}
+
+.superadmin-logs-table tbody tr.critical-row:hover {
+    background: #fee2e2;
+}
+
+.superadmin-logs-table td.mono {
+    font-family: ui-monospace, monospace;
+    font-size: 11px;
+    color: #475569;
+    white-space: nowrap;
+}
+
+.superadmin-logs-module {
+    font-size: 11px;
+    font-weight: 700;
+    color: #475569;
+    font-family: ui-monospace, monospace;
+}
+
+.superadmin-logs-level {
+    display: inline-block;
+    padding: 3px 8px;
+    border-radius: 4px;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+}
+
+.superadmin-logs-level.critical {
+    background: #7f1d1d;
+    color: #fecaca;
+}
+
+.superadmin-logs-level.error {
+    background: #fee2e2;
+    color: #dc2626;
+}
+
+.superadmin-logs-level.warn {
+    background: #ffedd5;
+    color: #c2410c;
+}
+
+.superadmin-logs-level.info {
+    background: #dbeafe;
+    color: #1d4ed8;
+}
+
+.superadmin-logs-desc {
+    font-size: 13px;
+    line-height: 1.45;
+    max-width: 480px;
+}
+
+.superadmin-logs-warn-icon {
+    color: #dc2626;
+    margin-right: 6px;
+    font-size: 14px;
+}
+
+.superadmin-logs-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 14px 20px;
+    border-top: 1px solid #f1f5f9;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.superadmin-logs-footer span {
+    font-size: 13px;
+    color: #64748b;
+}
+
+.superadmin-logs-footer strong {
+    color: #0f172a;
+}
+
+.superadmin-logs-pagination {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+}
+
+.superadmin-logs-page {
+    width: 32px;
+    height: 32px;
+    border: 1px solid #e2e8f0;
+    background: white;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #475569;
+    cursor: pointer;
+    font-family: inherit;
+}
+
+.superadmin-logs-page.active {
+    background: #1e3a8a;
+    color: white;
+    border-color: #1e3a8a;
+}
+
+.superadmin-logs-ellipsis {
+    font-size: 13px;
+    color: #94a3b8;
+    padding: 0 4px;
+}
+
+.superadmin-logs-summary {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr auto;
+    gap: 16px;
+    align-items: stretch;
+}
+
+.superadmin-logs-summary-card {
+    background: white;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 18px 20px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+}
+
+.superadmin-logs-summary-card.danger .superadmin-logs-summary-value {
+    color: #dc2626;
+}
+
+.superadmin-logs-summary-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    background: #eff6ff;
+    color: #1e3a8a;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.superadmin-logs-summary-icon svg {
+    width: 20px;
+    height: 20px;
+}
+
+.superadmin-logs-summary-icon--alert {
+    background: #fee2e2;
+    color: #dc2626;
+}
+
+.superadmin-logs-summary-label {
+    display: block;
+    font-size: 11px;
+    font-weight: 700;
+    color: #64748b;
+    letter-spacing: 0.3px;
+    margin-bottom: 2px;
+}
+
+.superadmin-logs-summary-value {
+    display: block;
+    font-size: 22px;
+    font-weight: 700;
+    color: #0f172a;
+    line-height: 1.2;
+}
+
+.superadmin-logs-summary-sub {
+    display: block;
+    font-size: 11px;
+    color: #94a3b8;
+    margin-top: 2px;
+}
+
+.superadmin-logs-export {
+    width: 52px;
+    background: #1e3a8a;
+    color: white;
+    border: none;
+    border-radius: 12px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 4px 8px rgba(30, 58, 138, 0.2);
+}
+
+.superadmin-logs-export svg {
+    width: 22px;
+    height: 22px;
+}
+
+.superadmin-logs-export:hover {
+    background: #1e40af;
+}
+
+@media (max-width: 1100px) {
+    .superadmin-logs-filter-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    .superadmin-logs-summary {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .superadmin-logs-export {
+        width: 100%;
+        height: 48px;
+    }
+}
+
+@media (max-width: 768px) {
+    .superadmin-logs-filter-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .superadmin-logs-header {
+        flex-direction: column;
+    }
+
+    .superadmin-logs-table th:nth-child(2),
+    .superadmin-logs-table td:nth-child(2),
+    .superadmin-logs-table th:nth-child(4),
+    .superadmin-logs-table td:nth-child(4) {
+        display: none;
+    }
+
+    .superadmin-logs-summary {
+        grid-template-columns: 1fr;
+    }
+}

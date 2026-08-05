@@ -1,0 +1,30 @@
+.password-checklist {
+    list-style: none;
+    margin: 8px 0 0;
+    padding: 0;
+    display: grid;
+    gap: 4px;
+}
+
+.password-checklist li {
+    font-size: 11px;
+    color: #94a3b8;
+    position: relative;
+    padding-left: 16px;
+}
+
+.password-checklist li::before {
+    content: '○';
+    position: absolute;
+    left: 0;
+    color: #cbd5e1;
+}
+
+.password-checklist li.ok {
+    color: #15803d;
+}
+
+.password-checklist li.ok::before {
+    content: '●';
+    color: #15803d;
+}

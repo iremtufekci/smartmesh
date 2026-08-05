@@ -4,19 +4,19 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 12px 40px;
+    padding: 10px 24px;
     border-bottom: 1px solid #e2e8f0;
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
-    gap: 24px;
+    gap: 16px;
     flex-wrap: nowrap;
-    min-height: 104px;
+    min-height: auto;
     box-sizing: border-box;
 }
 
 .nav-left {
     display: flex;
     align-items: center;
-    gap: 28px;
+    gap: 16px;
     flex: 1;
     min-width: 0;
     flex-wrap: nowrap;
@@ -35,33 +35,29 @@
 .brand-logo {
     height: 56px;
     width: auto;
-    max-width: 200px;
+    max-width: 160px;
     object-fit: contain;
     display: block;
     flex-shrink: 0;
 }
 
 .brand-logo--large {
-    height: 92px;
-    max-width: none;
-    min-width: 160px;
+    height: 72px;
+    width: auto;
+    max-width: 132px;
+    min-width: 0;
+    object-fit: contain;
 }
 
 .nav-links {
     display: flex;
     align-items: center;
-    gap: 20px;
-    flex-wrap: nowrap;
+    justify-content: flex-start;
+    gap: clamp(8px, 1.2vw, 14px);
     flex: 1 1 auto;
     min-width: 0;
-    overflow-x: auto;
-    scrollbar-width: none;
-    -ms-overflow-style: none;
-    white-space: nowrap;
-}
-
-.nav-links::-webkit-scrollbar {
-    display: none;
+    flex-wrap: nowrap;
+    overflow: visible;
 }
 
 .nav-link {
@@ -70,9 +66,9 @@
     text-decoration: none;
     color: #64748b;
     font-weight: 500;
-    font-size: 14px;
+    font-size: clamp(12px, 1.05vw, 13px);
     cursor: pointer;
-    padding: 8px 2px;
+    padding: 6px 4px;
     border-bottom: 2px solid transparent;
     transition: color 0.2s, border-color 0.2s;
     font-family: inherit;
@@ -98,31 +94,12 @@
     flex-wrap: nowrap;
 }
 
-.notification-btn {
-    background: #f8fafc;
-    border: 1px solid #e2e8f0;
-    width: 40px;
-    height: 40px;
-    border-radius: 50%;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: #475569;
-    flex-shrink: 0;
-}
-
-.notification-btn svg {
-    width: 18px;
-    height: 18px;
-}
-
 .user-profile {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 10px;
     border-left: 1px solid #e2e8f0;
-    padding-left: 16px;
+    padding-left: 12px;
     flex-shrink: 0;
 }
 
@@ -131,25 +108,32 @@
     flex-direction: column;
     text-align: right;
     white-space: nowrap;
+    max-width: 140px;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .user-name {
     font-weight: 700;
-    font-size: 12px;
+    font-size: 11px;
     color: #0f172a;
-    letter-spacing: 0.3px;
+    letter-spacing: 0.2px;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .user-role {
-    font-size: 10px;
+    font-size: 9px;
     color: #64748b;
-    letter-spacing: 0.5px;
+    letter-spacing: 0.3px;
     font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .user-avatar {
-    width: 40px;
-    height: 40px;
+    width: 36px;
+    height: 36px;
     background: #1e3a8a;
     color: white;
     border-radius: 50%;
@@ -159,6 +143,31 @@
     font-weight: 700;
     font-size: 15px;
     flex-shrink: 0;
+}
+
+@media (max-width: 1100px) {
+    .dashboard-navbar {
+        padding: 10px 16px;
+        gap: 12px;
+    }
+
+    .nav-left {
+        gap: 12px;
+    }
+
+    .brand-logo--large {
+        height: 64px;
+        max-width: 112px;
+    }
+
+    .nav-links {
+        gap: 8px;
+    }
+
+    .nav-link {
+        font-size: 12px;
+        padding: 6px 2px;
+    }
 }
 
 @media (max-width: 900px) {

@@ -17,12 +17,6 @@
     box-sizing: border-box;
 }
 
-.personnel-content--map {
-    padding: 0;
-    max-width: none;
-    overflow: hidden;
-}
-
 @media (max-width: 768px) {
     .personnel-content {
         padding: 20px 16px;

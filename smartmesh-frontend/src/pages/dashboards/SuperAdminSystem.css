@@ -36,42 +36,6 @@
     margin: 0;
 }
 
-.superadmin-system-actions {
-    display: flex;
-    gap: 10px;
-    flex-wrap: wrap;
-}
-
-.superadmin-system-btn {
-    padding: 10px 16px;
-    border-radius: 8px;
-    font-size: 12px;
-    font-weight: 700;
-    cursor: pointer;
-    font-family: inherit;
-    white-space: nowrap;
-}
-
-.superadmin-system-btn--primary {
-    background: #1e3a8a;
-    color: white;
-    border: none;
-}
-
-.superadmin-system-btn--primary:hover {
-    background: #1e40af;
-}
-
-.superadmin-system-btn--danger {
-    background: #dc2626;
-    color: white;
-    border: none;
-}
-
-.superadmin-system-btn--danger:hover {
-    background: #b91c1c;
-}
-
 .superadmin-system-stats {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
@@ -227,6 +191,24 @@
 .superadmin-system-pill.degraded {
     background: #ffedd5;
     color: #c2410c;
+}
+
+.superadmin-system-pill.offline {
+    background: #fee2e2;
+    color: #b91c1c;
+}
+
+.superadmin-system-empty,
+.superadmin-system-error {
+    padding: 24px;
+    text-align: center;
+    font-size: 14px;
+    color: #64748b;
+}
+
+.superadmin-system-error {
+    color: #dc2626;
+    margin-bottom: 16px;
 }
 
 .superadmin-system-load-bar {

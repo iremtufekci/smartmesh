@@ -515,3 +515,16 @@
         grid-template-columns: 1fr;
     }
 }
+
+.superadmin-logs-empty,
+.superadmin-logs-error {
+    padding: 32px 24px;
+    text-align: center;
+    font-size: 14px;
+    color: #64748b;
+}
+
+.superadmin-logs-error {
+    color: #dc2626;
+    margin-bottom: 16px;
+}

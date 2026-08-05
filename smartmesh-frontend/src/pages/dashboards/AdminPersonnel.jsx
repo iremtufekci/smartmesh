@@ -1,256 +1,404 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import API from '../../services/api';
 import './AdminPersonnel.css';
 
-const METRICS = [
-    { label: 'Total Users', value: '1,248', trend: '+12%', barColor: 'blue', sub: null },
-    { label: 'Staff Active', value: '84', trend: null, barColor: 'navy', sub: 'Active / Shift' },
-    { label: 'Security Events', value: '3', trend: 'Critical', barColor: 'red', sub: null, trendVariant: 'critical' },
+const STATUS_FILTERS = [
+    { id: 'all', label: 'Tümü' },
+    { id: 'available', label: 'Müsait' },
+    { id: 'assigned', label: 'Atandı' },
+    { id: 'busy', label: 'Meşgul' },
 ];
 
-const ACCOUNTS = [
-    {
-        id: 'SM-ADM-9214',
-        initials: 'AK',
-        name: 'Alex Karadeniz',
-        role: 'SUPER ADMIN',
-        roleVariant: 'superadmin',
-        status: 'ACTIVE',
-        permissionsOn: true,
-    },
-    {
-        id: 'SM-STF-0041',
-        initials: 'MC',
-        name: 'Marcus Chen',
-        role: 'FIELD STAFF',
-        roleVariant: 'staff',
-        status: 'ACTIVE',
-        permissionsOn: true,
-    },
-    {
-        id: 'SM-STF-0088',
-        initials: 'SJ',
-        name: 'Sarah Jenkins',
-        role: 'FIELD STAFF',
-        roleVariant: 'staff',
-        status: 'SUSPENDED',
-        permissionsOn: false,
-    },
-    {
-        id: 'SM-CTZ-7722',
-        initials: 'EY',
-        name: 'Elif Yılmaz',
-        role: 'CITIZEN',
-        roleVariant: 'citizen',
-        status: 'ACTIVE',
-        permissionsOn: false,
-    },
-];
+const ISSUE_STATUS_LABELS = {
+    pending: 'Beklemede',
+    assigned: 'Atandı',
+    in_progress: 'İşlemde',
+    resolved: 'Çözüldü',
+};
 
-const SECURITY_LOGS = [
-    {
-        time: '14:02:11',
-        title: 'Permission Change: SM-STF-0041',
-        desc: 'Admin updated field access for Marcus Chen.',
-        variant: 'info',
-    },
-    {
-        time: '13:48:33',
-        title: 'Account Suspended: SM-CTZ-7722',
-        desc: 'IP: 192.168.1.45 — Suspicious activity detected.',
-        variant: 'alert',
-    },
-    {
-        time: '12:00:00',
-        title: 'System Backup Completed',
-        desc: 'Automated backup finished successfully.',
-        variant: 'info',
-    },
-];
+const getInitials = (name = '') =>
+    name
+        .split(' ')
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((part) => part[0]?.toUpperCase())
+        .join('') || '?';
 
-const ROLE_FILTERS = ['All', 'Admin', 'Staff', 'Citizen'];
+const formatDate = (dateString) =>
+    new Date(dateString).toLocaleDateString('tr-TR', {
+        day: '2-digit',
+        month: 'long',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+    });
+
+const getWorkerStatusLabel = (worker) => {
+    if (worker.status === 'busy') return 'MEŞGUL';
+    if (worker.activeTasks > 0) return 'ATANDI';
+    return 'MÜSAİT';
+};
+
+const getWorkerStatusClass = (worker) => {
+    if (worker.status === 'busy') return 'busy';
+    if (worker.activeTasks > 0) return 'assigned';
+    return 'available';
+};
+
+const matchesStatusFilter = (worker, filter) => {
+    if (filter === 'all') return true;
+    if (filter === 'busy') return worker.status === 'busy';
+    if (filter === 'assigned') return worker.status !== 'busy' && worker.activeTasks > 0;
+    return worker.status === 'available' && worker.activeTasks === 0;
+};
 
 export default function AdminPersonnel() {
-    const [activeFilter, setActiveFilter] = useState('All');
+    const [workers, setWorkers] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState('');
+    const [searchQuery, setSearchQuery] = useState('');
+    const [statusFilter, setStatusFilter] = useState('all');
+    const [selectedWorker, setSelectedWorker] = useState(null);
+    const [workerIssues, setWorkerIssues] = useState([]);
+    const [issuesLoading, setIssuesLoading] = useState(false);
+
+    useEffect(() => {
+        const fetchWorkers = async () => {
+            setLoading(true);
+            setError('');
+
+            try {
+                const response = await API.get('/users/workers');
+                const data = Array.isArray(response.data) ? response.data : [];
+                setWorkers(data);
+                setSelectedWorker((prev) => {
+                    if (!prev) return null;
+                    return data.find((item) => item.id === prev.id) || null;
+                });
+            } catch (err) {
+                console.error('Personel listesi yüklenemedi:', err);
+                setError('Personel listesi yüklenirken bir hata oluştu.');
+                setWorkers([]);
+                setSelectedWorker(null);
+            } finally {
+                setLoading(false);
+            }
+        };
+
+        fetchWorkers();
+    }, []);
+
+    useEffect(() => {
+        if (!selectedWorker?.id) {
+            setWorkerIssues([]);
+            return;
+        }
+
+        const fetchWorkerIssues = async () => {
+            setIssuesLoading(true);
+
+            try {
+                const response = await API.get('/issues', {
+                    params: { assignedWorkerId: selectedWorker.id },
+                });
+                setWorkerIssues(Array.isArray(response.data) ? response.data : []);
+            } catch (err) {
+                console.error('Personel görevleri yüklenemedi:', err);
+                setWorkerIssues([]);
+            } finally {
+                setIssuesLoading(false);
+            }
+        };
+
+        fetchWorkerIssues();
+    }, [selectedWorker?.id]);
+
+    const filteredWorkers = useMemo(() => {
+        const term = searchQuery.trim().toLowerCase();
+
+        return workers.filter((worker) => {
+            const matchesSearch =
+                !term ||
+                worker.name.toLowerCase().includes(term) ||
+                worker.email.toLowerCase().includes(term) ||
+                String(worker.id).includes(term);
+
+            return matchesSearch && matchesStatusFilter(worker, statusFilter);
+        });
+    }, [workers, searchQuery, statusFilter]);
+
+    const stats = useMemo(() => {
+        const available = workers.filter(
+            (worker) => worker.status === 'available' && worker.activeTasks === 0
+        ).length;
+        const busy = workers.filter((worker) => worker.status === 'busy').length;
+        const assigned = workers.filter(
+            (worker) => worker.status !== 'busy' && worker.activeTasks > 0
+        ).length;
+
+        return {
+            total: workers.length,
+            available,
+            busy,
+            assigned,
+        };
+    }, [workers]);
+
+    const activeIssues = workerIssues.filter(
+        (issue) => issue.status === 'assigned' || issue.status === 'in_progress'
+    );
+    const completedIssues = workerIssues.filter((issue) => issue.status === 'resolved');
 
     return (
         <div className="admin-personnel">
             <div className="personnel-page-header">
                 <div>
-                    <span className="personnel-breadcrumb">User Management System</span>
-                    <h1>Super Admin Portal</h1>
-                    <p>Manage accounts, define system permissions, and monitor access levels.</p>
-                </div>
-                <div className="personnel-header-actions">
-                    <button type="button" className="personnel-btn personnel-btn--light">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                            <polyline points="7 10 12 15 17 10" />
-                            <line x1="12" y1="15" x2="12" y2="3" />
-                        </svg>
-                        Export Logs
-                    </button>
-                    <button type="button" className="personnel-btn personnel-btn--primary">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                            <line x1="12" y1="5" x2="12" y2="19" />
-                            <line x1="5" y1="12" x2="19" y2="12" />
-                        </svg>
-                        Create Account
-                    </button>
+                    <span className="personnel-breadcrumb">Personel Yönetimi</span>
+                    <h1>Saha Personeli</h1>
+                    <p>Çalışan saha personelini görüntüleyin ve profillerini inceleyin.</p>
                 </div>
             </div>
 
             <div className="personnel-metrics">
-                {METRICS.map((metric) => (
-                    <div key={metric.label} className="metric-card">
-                        <span className="metric-label">{metric.label}</span>
-                        <div className="metric-value-row">
-                            <h2>{metric.value}</h2>
-                            {metric.trend && (
-                                <span className={`metric-trend ${metric.trendVariant || ''}`}>
-                                    {metric.trend}
-                                </span>
+                <div className="metric-card">
+                    <span className="metric-label">Toplam Personel</span>
+                    <div className="metric-value-row">
+                        <h2>{loading ? '...' : stats.total}</h2>
+                    </div>
+                    <div className="metric-bar metric-bar--navy"></div>
+                </div>
+                <div className="metric-card">
+                    <span className="metric-label">Müsait</span>
+                    <div className="metric-value-row">
+                        <h2>{loading ? '...' : stats.available}</h2>
+                    </div>
+                    <div className="metric-bar metric-bar--blue"></div>
+                </div>
+                <div className="metric-card">
+                    <span className="metric-label">Atandı</span>
+                    <div className="metric-value-row">
+                        <h2>{loading ? '...' : stats.assigned}</h2>
+                    </div>
+                    <div className="metric-bar metric-bar--blue"></div>
+                </div>
+                <div className="metric-card">
+                    <span className="metric-label">Meşgul</span>
+                    <div className="metric-value-row">
+                        <h2>{loading ? '...' : stats.busy}</h2>
+                    </div>
+                    <div className="metric-bar metric-bar--red"></div>
+                </div>
+            </div>
+
+            <div className={`personnel-layout ${!loading && workers.length > 0 ? 'panel-open' : ''}`}>
+                <div className="accounts-section">
+                    <div className="accounts-header">
+                        <h3>Çalışan Personeller</h3>
+                        <div className="accounts-search">
+                            <input
+                                type="text"
+                                value={searchQuery}
+                                onChange={(e) => setSearchQuery(e.target.value)}
+                                placeholder="Ad, e-posta veya ID ara..."
+                                aria-label="Personel ara"
+                            />
+                        </div>
+                        <div className="accounts-filters">
+                            {STATUS_FILTERS.map((filter) => (
+                                <button
+                                    key={filter.id}
+                                    type="button"
+                                    className={`filter-tab ${statusFilter === filter.id ? 'active' : ''}`}
+                                    onClick={() => setStatusFilter(filter.id)}
+                                >
+                                    {filter.label}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+
+                    {error && <p className="personnel-error">{error}</p>}
+
+                    <div className="accounts-table-wrap">
+                        {loading ? (
+                            <div className="personnel-empty">Personel listesi yükleniyor...</div>
+                        ) : filteredWorkers.length === 0 ? (
+                            <div className="personnel-empty">Filtreye uygun personel bulunamadı.</div>
+                        ) : (
+                            <table className="accounts-table">
+                                <thead>
+                                    <tr>
+                                        <th>PERSONEL</th>
+                                        <th>E-POSTA</th>
+                                        <th>DURUM</th>
+                                        <th>GÖREV</th>
+                                        <th>İŞLEM</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {filteredWorkers.map((worker) => (
+                                        <tr
+                                            key={worker.id}
+                                            className={selectedWorker?.id === worker.id ? 'selected-row' : ''}
+                                            onClick={() => setSelectedWorker(worker)}
+                                        >
+                                            <td>
+                                                <div className="identity-cell">
+                                                    <span className="user-avatar-cell">{getInitials(worker.name)}</span>
+                                                    <div>
+                                                        <strong>{worker.name}</strong>
+                                                        <span className="user-id">SM-{worker.id}</span>
+                                                    </div>
+                                                </div>
+                                            </td>
+                                            <td className="email-cell">{worker.email}</td>
+                                            <td>
+                                                <span className={`worker-status-pill ${getWorkerStatusClass(worker)}`}>
+                                                    {getWorkerStatusLabel(worker)}
+                                                </span>
+                                            </td>
+                                            <td>
+                                                {worker.inProgressTasks > 0
+                                                    ? `${worker.inProgressTasks} devam eden`
+                                                    : worker.activeTasks > 0
+                                                        ? `${worker.activeTasks} atanan`
+                                                        : '—'}
+                                            </td>
+                                            <td>
+                                                <button
+                                                    type="button"
+                                                    className="profile-btn"
+                                                    onClick={(event) => {
+                                                        event.stopPropagation();
+                                                        setSelectedWorker(worker);
+                                                    }}
+                                                >
+                                                    Profili İncele
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        )}
+                    </div>
+
+                    <div className="table-pagination">
+                        <span>
+                            {filteredWorkers.length} / {workers.length} personel gösteriliyor
+                        </span>
+                    </div>
+                </div>
+
+                {!selectedWorker && !loading && workers.length > 0 && (
+                    <div className="worker-profile-placeholder">
+                        <p>Detayları görmek için listeden bir personel seçin.</p>
+                    </div>
+                )}
+
+                {selectedWorker && (
+                    <aside className="worker-profile-panel">
+                        <div className="profile-panel-header">
+                            <span className="profile-panel-label">Personel Profili</span>
+                            <button
+                                type="button"
+                                className="profile-close-btn"
+                                onClick={() => setSelectedWorker(null)}
+                                aria-label="Profili kapat"
+                            >
+                                ✕
+                            </button>
+                        </div>
+
+                        <div className="profile-hero">
+                            <span className="profile-avatar">{getInitials(selectedWorker.name)}</span>
+                            <div>
+                                <span className="profile-code">SM-{selectedWorker.id}</span>
+                                <h2>{selectedWorker.name}</h2>
+                                <p>{selectedWorker.email}</p>
+                            </div>
+                        </div>
+
+                        <div className="profile-info-grid">
+                            <div className="profile-info-item">
+                                <span>Durum</span>
+                                <strong className={`worker-status-pill ${getWorkerStatusClass(selectedWorker)}`}>
+                                    {getWorkerStatusLabel(selectedWorker)}
+                                </strong>
+                            </div>
+                            <div className="profile-info-item">
+                                <span>Rol</span>
+                                <strong>Saha Personeli</strong>
+                            </div>
+                            <div className="profile-info-item">
+                                <span>Atanan Görev</span>
+                                <strong>{selectedWorker.activeTasks || 0}</strong>
+                            </div>
+                            <div className="profile-info-item">
+                                <span>Devam Eden</span>
+                                <strong>{selectedWorker.inProgressTasks || 0}</strong>
+                            </div>
+                        </div>
+
+                        <div className="profile-meta">
+                            <span>Kayıt Tarihi</span>
+                            <p>{formatDate(selectedWorker.createdAt)}</p>
+                        </div>
+
+                        <div className="profile-tasks-section">
+                            <div className="profile-section-header">
+                                <h3>Aktif Görevler</h3>
+                                <span>{activeIssues.length}</span>
+                            </div>
+
+                            {issuesLoading ? (
+                                <div className="personnel-empty personnel-empty--compact">Görevler yükleniyor...</div>
+                            ) : activeIssues.length === 0 ? (
+                                <div className="personnel-empty personnel-empty--compact">Aktif görev bulunmuyor.</div>
+                            ) : (
+                                <div className="profile-task-list">
+                                    {activeIssues.map((issue) => (
+                                        <div key={issue.id} className="profile-task-item">
+                                            <div className="profile-task-top">
+                                                <strong>SM-{issue.id}</strong>
+                                                <span className={`issue-status-pill status-${issue.status}`}>
+                                                    {ISSUE_STATUS_LABELS[issue.status] || issue.status}
+                                                </span>
+                                            </div>
+                                            <p>{issue.title}</p>
+                                            <small>{issue.adressText}</small>
+                                        </div>
+                                    ))}
+                                </div>
                             )}
                         </div>
-                        {metric.sub && <span className="metric-sub">{metric.sub}</span>}
-                        <div className={`metric-bar metric-bar--${metric.barColor}`}></div>
-                    </div>
-                ))}
-                <div className="metric-card metric-card--add">
-                    <span className="add-icon">+</span>
-                    <span>Add Metric Widget</span>
-                </div>
-            </div>
 
-            <div className="accounts-section">
-                <div className="accounts-header">
-                    <h3>Accounts & Permissions</h3>
-                    <div className="accounts-filters">
-                        {ROLE_FILTERS.map((filter) => (
-                            <button
-                                key={filter}
-                                type="button"
-                                className={`filter-tab ${activeFilter === filter ? 'active' : ''}`}
-                                onClick={() => setActiveFilter(filter)}
-                            >
-                                {filter}
-                            </button>
-                        ))}
-                    </div>
-                    <select className="date-filter" defaultValue="30">
-                        <option value="30">Filter: Last 30 Days</option>
-                        <option value="7">Last 7 Days</option>
-                        <option value="90">Last 90 Days</option>
-                    </select>
-                </div>
-
-                <div className="accounts-table-wrap">
-                    <table className="accounts-table">
-                        <thead>
-                            <tr>
-                                <th>IDENTITY & ID</th>
-                                <th>ROLE</th>
-                                <th>PERMISSIONS</th>
-                                <th>STATUS</th>
-                                <th>ACTIONS</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {ACCOUNTS.map((account) => (
-                                <tr key={account.id}>
-                                    <td>
-                                        <div className="identity-cell">
-                                            <span className="user-avatar-cell">{account.initials}</span>
-                                            <div>
-                                                <strong>{account.name}</strong>
-                                                <span className="user-id">{account.id}</span>
-                                            </div>
-                                        </div>
-                                    </td>
-                                    <td>
-                                        <span className={`role-badge ${account.roleVariant}`}>
-                                            {account.role}
-                                        </span>
-                                    </td>
-                                    <td>
-                                        <div className="permissions-cell">
-                                            <label className="toggle-switch">
-                                                <input type="checkbox" defaultChecked={account.permissionsOn} />
-                                                <span className="toggle-slider"></span>
-                                            </label>
-                                            <span className="perm-label">Yetki Düzenle</span>
-                                            <span className="perm-dots">•••</span>
-                                        </div>
-                                    </td>
-                                    <td>
-                                        <span className={`status-pill ${account.status.toLowerCase()}`}>
-                                            {account.status}
-                                        </span>
-                                    </td>
-                                    <td>
-                                        <div className="action-icons">
-                                            <button type="button" className="icon-btn" aria-label="Düzenle">✎</button>
-                                            <button type="button" className="icon-btn" aria-label="Menü">⋮</button>
-                                        </div>
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
-
-                <div className="table-pagination">
-                    <span>Showing 1-4 of 1,248 records</span>
-                    <div className="pagination-controls">
-                        <button type="button" className="page-btn">Previous</button>
-                        <button type="button" className="page-btn active">1</button>
-                        <button type="button" className="page-btn">2</button>
-                        <button type="button" className="page-btn">3</button>
-                        <button type="button" className="page-btn">Next</button>
-                    </div>
-                </div>
-            </div>
-
-            <div className="personnel-bottom-row">
-                <div className="security-log-card">
-                    <div className="card-title-row">
-                        <h3>Recent Security Log</h3>
-                        <button type="button" className="view-link">View Full Audit</button>
-                    </div>
-                    <div className="security-log-list">
-                        {SECURITY_LOGS.map((log, index) => (
-                            <div key={index} className={`log-item log-item--${log.variant}`}>
-                                <span className="log-time">{log.time}</span>
-                                <div>
-                                    <strong>{log.title}</strong>
-                                    <p>{log.desc}</p>
-                                </div>
+                        <div className="profile-tasks-section">
+                            <div className="profile-section-header">
+                                <h3>Tamamlanan Görevler</h3>
+                                <span>{completedIssues.length}</span>
                             </div>
-                        ))}
-                    </div>
-                </div>
 
-                <div className="permission-logic-card">
-                    <h3>Permission Logic</h3>
-                    <p className="rbac-desc">
-                        Proprietary RBAC (Role-Based Access Control) matrix governing all municipal
-                        infrastructure endpoints.
-                    </p>
-                    <div className="logic-rows">
-                        <div className="logic-row">
-                            <span>Inheritance</span>
-                            <strong>HIERARCHICAL</strong>
+                            {issuesLoading ? (
+                                <div className="personnel-empty personnel-empty--compact">Görevler yükleniyor...</div>
+                            ) : completedIssues.length === 0 ? (
+                                <div className="personnel-empty personnel-empty--compact">Tamamlanan görev yok.</div>
+                            ) : (
+                                <div className="profile-task-list">
+                                    {completedIssues.slice(0, 5).map((issue) => (
+                                        <div key={issue.id} className="profile-task-item profile-task-item--done">
+                                            <div className="profile-task-top">
+                                                <strong>SM-{issue.id}</strong>
+                                                <span className="issue-status-pill status-resolved">Çözüldü</span>
+                                            </div>
+                                            <p>{issue.title}</p>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
                         </div>
-                        <div className="logic-row">
-                            <span>MFA Status</span>
-                            <strong>ENFORCED (ALL)</strong>
-                        </div>
-                        <div className="logic-row">
-                            <span>Token Expiry</span>
-                            <strong>12 HOURS</strong>
-                        </div>
-                    </div>
-                    <button type="button" className="recalibrate-btn">RECALIBRATE PERMISSIONS</button>
-                </div>
+                    </aside>
+                )}
             </div>
         </div>
     );

@@ -1,80 +1,117 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import API from '../../services/api';
 import './CitizenRequests.css';
 
-const REQUEST_STATS = [
-    { label: 'TOPLAM BAŞVURU', value: '24', dot: 'blue', trend: '+2 Geçen Ay', sub: null },
-    { label: 'DEVAM EDEN', value: '08', dot: 'blue', trend: null, sub: null },
-    { label: 'ÇÖZÜMLENEN', value: '15', dot: 'green', trend: null, sub: 'Successfully concluded' },
-    { label: 'BEKLEMEDE', value: '01', dot: 'orange', trend: null, sub: 'Next operations' },
-];
-
-const REQUESTS = [
-    {
-        id: 'SM-2024-042',
-        status: 'İşlemde',
-        statusVariant: 'progress',
-        category: 'Su Altyapı',
-        date: '12.03.2024',
-        title: 'Mahalle içi su borusu patlağı',
-        description: 'Konut önündeki ana hat basınç kaybı yaşanıyor, acil müdahale talep ediliyor.',
-    },
-    {
-        id: 'SM-2024-038',
-        status: 'Tamamlandı',
-        statusVariant: 'completed',
-        category: 'Yol ve Asfalt',
-        date: '08.03.2024',
-        title: 'Sokak çukuru onarım talebi',
-        description: 'Asfalt yüzeyinde derin çukur oluştu, trafik güvenliği riski mevcut.',
-    },
-    {
-        id: 'SM-2024-031',
-        status: 'İptal Edildi',
-        statusVariant: 'cancelled',
-        category: 'Aydınlatma',
-        date: '01.03.2024',
-        title: 'Sokak lambası arızası',
-        description: '3 gün üst üste yanmayan lambalar için bildirim yapıldı.',
-    },
-    {
-        id: 'SM-2024-029',
-        status: 'İşlemde',
-        statusVariant: 'progress',
-        category: 'Park & Bahçe',
-        date: '28.02.2024',
-        title: 'Oyun alanı ekipman tamiri',
-        description: 'Salıncak zinciri koptu, çocuk güvenliği için onarım gerekiyor.',
-    },
-    {
-        id: 'SM-2024-025',
-        status: 'Tamamlandı',
-        statusVariant: 'completed',
-        category: 'Temizlik',
-        date: '22.02.2024',
-        title: 'Çöp konteynerı taşması',
-        description: 'Konteyner dolu, çevreye dökülme var. Tahliye yapıldı.',
-    },
-];
-
 const STATUS_FILTERS = ['Tümü', 'İşlemde', 'Tamamlandı', 'İptal Edildi'];
+const REQUESTS_PER_PAGE = 10;
+
+const ONGOING_STATUSES = ['pending', 'assigned', 'in_progress'];
+
+const mapIssueStatus = (status) => {
+    if (status === 'resolved') {
+        return { label: 'Tamamlandı', variant: 'completed' };
+    }
+    if (status === 'cancelled') {
+        return { label: 'İptal Edildi', variant: 'cancelled' };
+    }
+    return { label: 'İşlemde', variant: 'progress' };
+};
+
+const formatDate = (dateString) => {
+    const date = new Date(dateString);
+    return date.toLocaleDateString('tr-TR', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+    });
+};
+
+const mapIssueToRequest = (issue) => {
+    const statusInfo = mapIssueStatus(issue.status);
+
+    return {
+        id: issue.id,
+        requestNo: `SM-${issue.id}`,
+        status: statusInfo.label,
+        statusVariant: statusInfo.variant,
+        backendStatus: issue.status,
+        category: issue.Category?.name || 'Genel',
+        categoryId: issue.categoryId,
+        date: formatDate(issue.createdAt),
+        title: issue.title,
+        description: issue.description || '',
+    };
+};
+
+const matchesStatusFilter = (request, filter) => {
+    if (filter === 'Tümü') return true;
+    if (filter === 'İşlemde') return ONGOING_STATUSES.includes(request.backendStatus);
+    if (filter === 'Tamamlandı') return request.backendStatus === 'resolved';
+    if (filter === 'İptal Edildi') return request.backendStatus === 'cancelled';
+    return true;
+};
 
 export default function CitizenRequests({ onCreateRequest, onViewDetail }) {
     const [activeFilter, setActiveFilter] = useState('Tümü');
     const [categoryFilter, setCategoryFilter] = useState('all');
+    const [requests, setRequests] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState('');
+    const [currentPage, setCurrentPage] = useState(1);
 
-    const filteredRequests = REQUESTS.filter((req) => {
-        const statusMatch =
-            activeFilter === 'Tümü' ||
-            (activeFilter === 'İşlemde' && req.status === 'İşlemde') ||
-            (activeFilter === 'Tamamlandı' && req.status === 'Tamamlandı') ||
-            (activeFilter === 'İptal Edildi' && req.status === 'İptal Edildi');
+    useEffect(() => {
+        const fetchMyIssues = async () => {
+            setLoading(true);
+            setError('');
 
-        const categoryMatch =
-            categoryFilter === 'all' ||
-            req.category.toLowerCase().includes(categoryFilter);
+            try {
+                const response = await API.get('/issues/my');
+                setRequests(response.data.map(mapIssueToRequest));
+            } catch (err) {
+                console.error('Talepler yüklenemedi:', err);
+                setError('Talepleriniz yüklenirken bir hata oluştu.');
+                setRequests([]);
+            } finally {
+                setLoading(false);
+            }
+        };
 
-        return statusMatch && categoryMatch;
-    });
+        fetchMyIssues();
+    }, []);
+
+    const categoryOptions = useMemo(() => {
+        const unique = [...new Set(requests.map((req) => req.category).filter(Boolean))];
+        return unique.sort((a, b) => a.localeCompare(b, 'tr-TR'));
+    }, [requests]);
+
+    const filteredRequests = useMemo(() => {
+        return requests.filter((req) => {
+            const statusMatch = matchesStatusFilter(req, activeFilter);
+            const categoryMatch =
+                categoryFilter === 'all' ||
+                String(req.categoryId) === categoryFilter ||
+                req.category.toLowerCase().includes(categoryFilter.toLowerCase());
+            return statusMatch && categoryMatch;
+        });
+    }, [requests, activeFilter, categoryFilter]);
+
+    const totalPages = Math.max(1, Math.ceil(filteredRequests.length / REQUESTS_PER_PAGE));
+
+    const paginatedRequests = useMemo(() => {
+        const start = (currentPage - 1) * REQUESTS_PER_PAGE;
+        return filteredRequests.slice(start, start + REQUESTS_PER_PAGE);
+    }, [filteredRequests, currentPage]);
+
+    const rangeStart = filteredRequests.length === 0 ? 0 : (currentPage - 1) * REQUESTS_PER_PAGE + 1;
+    const rangeEnd = Math.min(currentPage * REQUESTS_PER_PAGE, filteredRequests.length);
+
+    useEffect(() => {
+        setCurrentPage(1);
+    }, [activeFilter, categoryFilter, requests]);
+
+    const goToPage = (page) => {
+        setCurrentPage(Math.min(Math.max(1, page), totalPages));
+    };
 
     return (
         <div className="citizen-requests">
@@ -89,19 +126,6 @@ export default function CitizenRequests({ onCreateRequest, onViewDetail }) {
                 <button type="button" className="new-request-btn" onClick={onCreateRequest}>
                     <span>+</span> Yeni Talep Oluştur
                 </button>
-            </div>
-
-            <div className="requests-stats">
-                {REQUEST_STATS.map((stat) => (
-                    <div key={stat.label} className={`request-stat-card request-stat-card--${stat.dot}`}>
-                        <span className="request-stat-label">{stat.label}</span>
-                        <div className="request-stat-value-row">
-                            <h2>{stat.value}</h2>
-                            {stat.trend && <span className="request-stat-trend">{stat.trend}</span>}
-                        </div>
-                        {stat.sub && <span className="request-stat-sub">{stat.sub}</span>}
-                    </div>
-                ))}
             </div>
 
             <div className="requests-table-section">
@@ -124,83 +148,114 @@ export default function CitizenRequests({ onCreateRequest, onViewDetail }) {
                         onChange={(e) => setCategoryFilter(e.target.value)}
                     >
                         <option value="all">Kategori Seçin</option>
-                        <option value="su">Su Altyapı</option>
-                        <option value="yol">Yol ve Asfalt</option>
-                        <option value="aydınlatma">Aydınlatma</option>
-                        <option value="park">Park & Bahçe</option>
-                        <option value="temizlik">Temizlik</option>
+                        {categoryOptions.map((category) => (
+                            <option key={category} value={category.toLowerCase()}>
+                                {category}
+                            </option>
+                        ))}
                     </select>
                 </div>
 
-                <div className="requests-table-wrap">
-                    <table className="requests-table">
-                        <thead>
-                            <tr>
-                                <th>DURUM</th>
-                                <th>TALEP NO</th>
-                                <th>KATEGORİ</th>
-                                <th>TARİH</th>
-                                <th>BAŞLIK / AÇIKLAMA</th>
-                                <th>İŞLEMLER</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {filteredRequests.map((req) => (
-                                <tr key={req.id}>
-                                    <td>
-                                        <span className={`request-status-pill ${req.statusVariant}`}>
-                                            {req.status}
-                                        </span>
-                                    </td>
-                                    <td className="request-no">#{req.id}</td>
-                                    <td>{req.category}</td>
-                                    <td className="request-date">{req.date}</td>
-                                    <td>
-                                        <strong>{req.title}</strong>
-                                        <p>{req.description}</p>
-                                    </td>
-                                    <td>
-                                        <button
-                                            type="button"
-                                            className="view-detail-link"
-                                            onClick={() => onViewDetail?.(req)}
-                                        >
-                                            DETAYLARI GÖRÜNTÜLE
-                                        </button>
-                                    </td>
+                {loading ? (
+                    <div className="requests-empty-state">
+                        <p>Talepleriniz yükleniyor...</p>
+                    </div>
+                ) : error ? (
+                    <div className="requests-empty-state">
+                        <p>{error}</p>
+                    </div>
+                ) : filteredRequests.length === 0 ? (
+                    <div className="requests-empty-state">
+                        <p>
+                            {activeFilter === 'Tümü' && categoryFilter === 'all'
+                                ? 'Henüz bir talep oluşturmadınız.'
+                                : 'Seçilen filtreye uygun talep bulunamadı.'}
+                        </p>
+                    </div>
+                ) : (
+                    <div className="requests-table-wrap">
+                        <table className="requests-table">
+                            <thead>
+                                <tr>
+                                    <th>DURUM</th>
+                                    <th>TALEP NO</th>
+                                    <th>KATEGORİ</th>
+                                    <th>TARİH</th>
+                                    <th>BAŞLIK / AÇIKLAMA</th>
+                                    <th>İŞLEMLER</th>
                                 </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
+                            </thead>
+                            <tbody>
+                                {paginatedRequests.map((req) => (
+                                    <tr key={req.id}>
+                                        <td>
+                                            <span className={`request-status-pill ${req.statusVariant}`}>
+                                                {req.status}
+                                            </span>
+                                        </td>
+                                        <td className="request-no">#{req.requestNo}</td>
+                                        <td>{req.category}</td>
+                                        <td className="request-date">{req.date}</td>
+                                        <td>
+                                            <strong>{req.title}</strong>
+                                            <p>{req.description}</p>
+                                        </td>
+                                        <td>
+                                            <button
+                                                type="button"
+                                                className="view-detail-link"
+                                                onClick={() => onViewDetail?.(req)}
+                                            >
+                                                DETAYLARI GÖRÜNTÜLE
+                                            </button>
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                )}
 
-                <div className="requests-pagination">
-                    <span>Showing 1-10 of 24 records</span>
-                    <div className="pagination-btns">
-                        <button type="button" className="page-btn" aria-label="Önceki">‹</button>
-                        <button type="button" className="page-btn active">1</button>
-                        <button type="button" className="page-btn">2</button>
-                        <button type="button" className="page-btn">3</button>
-                        <button type="button" className="page-btn" aria-label="Sonraki">›</button>
+                {!loading && !error && filteredRequests.length > 0 && (
+                    <div className="requests-pagination">
+                        <span>
+                            {rangeStart}–{rangeEnd} / {filteredRequests.length} kayıt
+                            {totalPages > 1 && ` · Sayfa ${currentPage} / ${totalPages}`}
+                        </span>
+                        {totalPages > 1 && (
+                            <div className="pagination-btns">
+                                <button
+                                    type="button"
+                                    className="page-btn"
+                                    aria-label="Önceki"
+                                    onClick={() => goToPage(currentPage - 1)}
+                                    disabled={currentPage === 1}
+                                >
+                                    ‹
+                                </button>
+                                {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
+                                    <button
+                                        key={page}
+                                        type="button"
+                                        className={`page-btn${page === currentPage ? ' active' : ''}`}
+                                        onClick={() => goToPage(page)}
+                                    >
+                                        {page}
+                                    </button>
+                                ))}
+                                <button
+                                    type="button"
+                                    className="page-btn"
+                                    aria-label="Sonraki"
+                                    onClick={() => goToPage(currentPage + 1)}
+                                    disabled={currentPage === totalPages}
+                                >
+                                    ›
+                                </button>
+                            </div>
+                        )}
                     </div>
-                </div>
-            </div>
-
-            <div className="requests-info-row">
-                <div className="info-card info-card--help">
-                    <span className="info-icon">?</span>
-                    <div>
-                        <h4>Yardıma mı ihtiyacınız var?</h4>
-                        <button type="button" className="info-link">Destek Talebi Oluştur</button>
-                    </div>
-                </div>
-                <div className="info-card info-card--process">
-                    <span className="info-icon">ⓘ</span>
-                    <div>
-                        <h4>Süreç Bilgilendirmesi</h4>
-                        <button type="button" className="info-link">Hizmet Standartlarımızı İnceleyin</button>
-                    </div>
-                </div>
+                )}
             </div>
         </div>
     );

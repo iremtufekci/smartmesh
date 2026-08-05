@@ -2,13 +2,16 @@ const express = require('express');
 const cors = require('cors'); // CORS eklendi
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
+const path = require('path');
 const app = express();
 
 // CORS Ayarı (Frontend ile haberleşmeyi sağlar)
 app.use(cors());
 
-// 1. Güvenlik Başlıkları (Helmet)
-app.use(helmet());
+// 1. Güvenlik Başlıkları (Helmet) — upload görsellerinin frontend'den yüklenmesi için cross-origin
+app.use(helmet({
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+}));
 
 // 2. Rate Limiting (Aynı IP'den kısa sürede çok fazla istek atılmasını engeller)
 const limiter = rateLimit({
@@ -26,7 +29,7 @@ const errorHandler = require('./middlewares/error_middleware');
 app.use(express.json());
 
 // Uploads klasörünü dış dünyaya açıyoruz
-app.use('/uploads', express.static('src/uploads'));
+app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
 // İstek loglama middleware'i (Tüm gelen istekleri yakalayıp veritabanına loglar)
 app.use(requestLogger);
@@ -37,6 +40,7 @@ const userRoutes = require('./routes/user_routers');
 const issueRoutes = require('./routes/issue_routers');
 const categoryRoutes = require('./routes/category_routers');
 const systemLogRoutes = require('./routes/system_log_routers');
+const systemRoutes = require('./routes/system_routers');
 const apiRequestLogRoutes = require('./routes/api_request_log_routers');
 
 // Rotaları API Uç Noktalarına Bağla
@@ -45,6 +49,7 @@ app.use('/api/users', userRoutes);
 app.use('/api/issues', issueRoutes);
 app.use('/api/categories', categoryRoutes);
 app.use('/api/system-logs', systemLogRoutes);
+app.use('/api/system', systemRoutes);
 app.use('/api/api-logs', apiRequestLogRoutes);
 
 // Test Rotası

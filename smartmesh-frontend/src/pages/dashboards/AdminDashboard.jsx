@@ -2,31 +2,46 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import DashboardNavbar from '../../components/citizen/DashboardNavbar';
 import DashboardFooter from '../../components/citizen/DashboardFooter';
+import API from '../../services/api';
 import AdminDashboardHome from './AdminDashboardHome';
 import AdminReports from './AdminReports';
-import AdminMap from './AdminMap';
 import AdminPersonnel from './AdminPersonnel';
 import AdminSettings from './AdminSettings';
 import './AdminDashboard.css';
 
 export const ADMIN_NAV = [
-    { id: 'dashboard', label: 'Dashboard' },
-    { id: 'map', label: 'Map' },
-    { id: 'reports', label: 'Reports' },
-    { id: 'personnel', label: 'Personnel' },
-    { id: 'settings', label: 'Settings' },
+    { id: 'dashboard', label: 'Anasayfa' },
+    { id: 'reports', label: 'Raporlar' },
+    { id: 'personnel', label: 'Personel' },
+    { id: 'settings', label: 'Ayarlar' },
 ];
 
 export default function AdminDashboard() {
     const navigate = useNavigate();
     const [currentView, setCurrentView] = useState('dashboard');
-    const [userName] = useState(() => localStorage.getItem('userName') || 'Ahmet Yılmaz');
+    const [userName, setUserName] = useState(() => localStorage.getItem('userName') || 'Admin');
 
     useEffect(() => {
         const token = localStorage.getItem('token');
         if (!token) {
             navigate('/login');
+            return;
         }
+
+        const fetchProfile = async () => {
+            try {
+                const response = await API.get('/auth/me');
+                const user = response.data?.user || response.data;
+                if (user?.name) {
+                    setUserName(user.name);
+                    localStorage.setItem('userName', user.name);
+                }
+            } catch (err) {
+                console.error('Admin profili yüklenemedi:', err);
+            }
+        };
+
+        fetchProfile();
     }, [navigate]);
 
     return (
@@ -40,15 +55,15 @@ export default function AdminDashboard() {
                 largeLogo
             />
 
-            <main className={`admin-content ${currentView === 'map' ? 'admin-content--map' : ''}`}>
+            <main className="admin-content">
                 {currentView === 'dashboard' && <AdminDashboardHome />}
                 {currentView === 'reports' && <AdminReports />}
-                {currentView === 'map' && <AdminMap />}
                 {currentView === 'personnel' && <AdminPersonnel />}
-                {currentView === 'settings' && <AdminSettings />}
+                {currentView === 'settings' && (
+                    <AdminSettings onProfileUpdate={setUserName} />
+                )}
                 {currentView !== 'dashboard' &&
                     currentView !== 'reports' &&
-                    currentView !== 'map' &&
                     currentView !== 'personnel' &&
                     currentView !== 'settings' && (
                     <div className="admin-placeholder">
@@ -58,7 +73,7 @@ export default function AdminDashboard() {
                 )}
             </main>
 
-            {currentView !== 'map' && <DashboardFooter version="VER: 4.8.2-PROD" />}
+            <DashboardFooter />
         </div>
     );
 }

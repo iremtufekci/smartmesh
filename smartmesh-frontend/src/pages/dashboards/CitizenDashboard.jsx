@@ -1,99 +1,89 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import API from '../../services/api';
+import { getUploadUrl } from '../../utils/media';
 import DashboardNavbar from '../../components/citizen/DashboardNavbar';
 import DashboardFooter from '../../components/citizen/DashboardFooter';
 import StatCard from '../../components/citizen/StatCard';
 import IssueCard from '../../components/citizen/IssueCard';
 import CitizenReportForm from './CitizenReportForm';
 import CitizenReportDetail from './CitizenReportDetail';
+import CitizenReportTracking from './CitizenReportTracking';
 import CitizenRequests from './CitizenRequests';
+import CitizenSettings from './CitizenSettings';
 import './CitizenDashboard.css';
 
 
 const CITIZEN_NAV = [
-    { id: 'home', label: 'Panel' },
+    { id: 'home', label: 'Anasayfa' },
     { id: 'requests', label: 'Taleplerim' },
     { id: 'report', label: 'Şikayet Bildirimi' },
     { id: 'tracking', label: 'Şikayet Takip' },
+    { id: 'settings', label: 'Ayarlar' },
 ];
 
-const ISSUE_CARDS = [
-    {
-        id: 1,
-        category: 'electric',
-        categoryLabel: 'ELEKTRİK',
-        dotColor: 'red',
-        code: 'SM-2847-ELK',
-        title: 'Sokak Aydınlatma Arızası',
-        location: 'Cumhuriyet Mah. 4. Sokak, No: 12',
-        status: '🔍 İNCELEMEDE',
-        statusVariant: 'orange',
-        time: '2 saat önce',
-        image: 'https://images.unsplash.com/photo-1513836279014-a89f7a76ae86?q=80&w=600&auto=format&fit=crop',
-    },
-    {
-        id: 2,
-        category: 'water',
-        categoryLabel: 'SU & KANALİZASYON',
-        dotColor: 'blue',
-        code: 'SM-9122-WTR',
-        title: 'Ana Boru Patlağı',
-        location: 'Atatürk Bulvarı, Kavşak Mevkii',
-        status: '👷 EKİP YOLDA',
-        statusVariant: 'blue',
-        time: '45 dakika önce',
-        image: 'https://images.unsplash.com/photo-1541888946425-d0fbb18f86f6?q=80&w=600&auto=format&fit=crop',
-    },
-    {
-        id: 3,
-        category: 'road',
-        categoryLabel: 'YOL & KALDIRIM',
-        dotColor: 'gray',
-        code: 'SM-3041-ASP',
-        title: 'Çukur ve Yol Bozulması',
-        location: 'Barış Mah. Özgürlük Cad.',
-        status: '⚙️ PROGRAMLANDI',
-        statusVariant: 'gray',
-        time: '5 saat önce',
-        image: 'https://images.unsplash.com/photo-1515162816999-a0c47dc192f7?q=80&w=600&auto=format&fit=crop',
-    },
-    {
-        id: 4,
-        category: 'cleaning',
-        categoryLabel: 'TEMİZLİK',
-        dotColor: 'green',
-        code: 'SM-5567-WST',
-        title: 'Çöp Konteynerı Tahliyesi',
-        location: 'Lale Sokak, Park Karşısı',
-        status: '✔ TAMAMLANDI',
-        statusVariant: 'green',
-        time: '1 gün önce',
-        image: 'https://images.unsplash.com/photo-1532996122724-e3c354a0b15b?q=80&w=600&auto=format&fit=crop',
-    },
-    {
-        id: 5,
-        category: 'park',
-        categoryLabel: 'PARK & BAHÇE',
-        dotColor: 'blue',
-        code: 'SM-1044-PRK',
-        title: 'Oyun Parkı Tamiri',
-        location: 'Güleryüz Çocuk Parkı',
-        status: '👁️ BİLGİ BEKLENİYOR',
-        statusVariant: 'gray-light',
-        time: '3 gün önce',
-        image: 'https://images.unsplash.com/photo-1584467735871-8e853e5e4d3d?q=80&w=600&auto=format&fit=crop',
-    },
-];
+const ISSUES_PER_PAGE = 10;
+
+const STATUS_MAP = {
+    pending: { label: '🔍 İNCELEMEDE', variant: 'orange' },
+    assigned: { label: '⚙️ PROGRAMLANDI', variant: 'gray' },
+    in_progress: { label: '👷 EKİP YOLDA', variant: 'blue' },
+    resolved: { label: '✔ TAMAMLANDI', variant: 'green' },
+};
+
+const getCategoryStyle = (categoryName = '') => {
+    const name = categoryName.toLowerCase();
+    if (name.includes('elektr')) return { category: 'electric', dotColor: 'red' };
+    if (name.includes('su')) return { category: 'water', dotColor: 'blue' };
+    if (name.includes('yol')) return { category: 'road', dotColor: 'gray' };
+    if (name.includes('temiz')) return { category: 'cleaning', dotColor: 'green' };
+    if (name.includes('park')) return { category: 'park', dotColor: 'blue' };
+    return { category: 'road', dotColor: 'gray' };
+};
+
+const formatTimeAgo = (dateString) => {
+    const diff = Date.now() - new Date(dateString).getTime();
+    const minutes = Math.floor(diff / 60000);
+    if (minutes < 1) return 'Az önce';
+    if (minutes < 60) return `${minutes} dakika önce`;
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return `${hours} saat önce`;
+    const days = Math.floor(hours / 24);
+    return `${days} gün önce`;
+};
+
+const mapIssueToCard = (issue) => {
+    const statusInfo = STATUS_MAP[issue.status] || STATUS_MAP.pending;
+    const catStyle = getCategoryStyle(issue.Category?.name);
+    const image = getUploadUrl(issue.photoUrl || issue.imageUrl);
+
+    return {
+        id: issue.id,
+        ...catStyle,
+        categoryLabel: issue.Category?.name?.toUpperCase() || 'GENEL',
+        code: `SM-${issue.id}`,
+        title: issue.title,
+        location: issue.adressText,
+        status: statusInfo.label,
+        statusVariant: statusInfo.variant,
+        time: formatTimeAgo(issue.createdAt),
+        image,
+    };
+};
 
 export default function CitizenDashboard() {
     const navigate = useNavigate();
     const [currentView, setCurrentView] = useState('home');
-    const [category, setCategory] = useState('');
-    const [description, setDescription] = useState('');
-    const [successMessage, setSuccessMessage] = useState('');
     const [addressQuery, setAddressQuery] = useState('');
+    const [stats, setStats] = useState({ total: 0, urgent: 0, ongoing: 0, completed: 0 });
+    const [statsLoading, setStatsLoading] = useState(true);
+    const [issues, setIssues] = useState([]);
+    const [issuesLoading, setIssuesLoading] = useState(true);
+    const [issuesError, setIssuesError] = useState('');
+    const [issuePage, setIssuePage] = useState(1);
+    const [selectedTrackingIssueId, setSelectedTrackingIssueId] = useState(null);
 
-    const [userName] = useState(() => localStorage.getItem('userName') || 'Kullanıcı');
+    const [userName, setUserName] = useState(() => localStorage.getItem('userName') || 'Kullanıcı');
     const [userRole] = useState(() => {
         const role = localStorage.getItem('role');
         return role === 'citizen' ? 'Kayıtlı Vatandaş' : (role || 'Vatandaş');
@@ -103,31 +93,78 @@ export default function CitizenDashboard() {
         const token = localStorage.getItem('token');
         if (!token) {
             navigate('/login');
+            return;
         }
+
+        const fetchStats = async () => {
+            setStatsLoading(true);
+            try {
+                const response = await API.get('/issues/my/stats');
+                setStats(response.data);
+            } catch (error) {
+                console.error('İstatistikler yüklenemedi:', error);
+            } finally {
+                setStatsLoading(false);
+            }
+        };
+
+        fetchStats();
     }, [navigate]);
 
-    const handleSubmitReport = (e) => {
-        e.preventDefault();
-        setSuccessMessage('Bildiriminiz SmartMesh ağına başarıyla iletildi!');
-        setTimeout(() => {
-            setSuccessMessage('');
-            setCurrentView('requests');
-        }, 1500);
-    };
+    useEffect(() => {
+        const token = localStorage.getItem('token');
+        if (!token) return;
+
+        const timer = setTimeout(async () => {
+            setIssuesLoading(true);
+            setIssuesError('');
+
+            try {
+                const search = addressQuery.trim();
+                const params = search ? { search } : {};
+                const response = await API.get('/issues', { params });
+                setIssues(response.data);
+            } catch (error) {
+                console.error('Sorunlar yüklenemedi:', error);
+                setIssuesError('Sorunlar yüklenirken bir hata oluştu.');
+                setIssues([]);
+            } finally {
+                setIssuesLoading(false);
+            }
+        }, 300);
+
+        return () => clearTimeout(timer);
+    }, [addressQuery]);
+
+    useEffect(() => {
+        setIssuePage(1);
+    }, [addressQuery, issues]);
 
     const handleNavigate = (view) => {
+        if (view !== 'tracking') {
+            setSelectedTrackingIssueId(null);
+        }
         setCurrentView(view);
     };
 
-    const filteredIssueCards = useMemo(() => {
-        const query = addressQuery.trim().toLocaleLowerCase('tr-TR');
-        if (!query) {
-            return ISSUE_CARDS;
-        }
-        return ISSUE_CARDS.filter((card) =>
-            card.location.toLocaleLowerCase('tr-TR').includes(query)
-        );
-    }, [addressQuery]);
+    const filteredIssueCards = useMemo(
+        () => issues.map(mapIssueToCard),
+        [issues]
+    );
+
+    const totalIssuePages = Math.max(1, Math.ceil(filteredIssueCards.length / ISSUES_PER_PAGE));
+
+    const paginatedIssueCards = useMemo(() => {
+        const start = (issuePage - 1) * ISSUES_PER_PAGE;
+        return filteredIssueCards.slice(start, start + ISSUES_PER_PAGE);
+    }, [filteredIssueCards, issuePage]);
+
+    const issueRangeStart = filteredIssueCards.length === 0 ? 0 : (issuePage - 1) * ISSUES_PER_PAGE + 1;
+    const issueRangeEnd = Math.min(issuePage * ISSUES_PER_PAGE, filteredIssueCards.length);
+
+    const goToIssuePage = (page) => {
+        setIssuePage(Math.min(Math.max(1, page), totalIssuePages));
+    };
 
     return (
         <div className="citizen-dashboard">
@@ -152,15 +189,15 @@ export default function CitizenDashboard() {
                                 </p>
                             </div>
                             <button type="button" className="primary-btn" onClick={() => setCurrentView('report')}>
-                                <span className="btn-plus">+</span> YENİ RAPOR OLUŞTUR
+                                <span className="btn-plus">+</span> YENİ TALEP OLUŞTUR
                             </button>
                         </div>
 
                         <div className="stats-grid">
-                            <StatCard label="TOPLAM RAPOR" value="1.284" variant="default" />
-                            <StatCard label="ACİL MÜDAHALE" value="12" variant="alert" />
-                            <StatCard label="DEVAM EDEN" value="452" variant="progress" />
-                            <StatCard label="TAMAMLANAN" value="820" variant="completed" />
+                            <StatCard label="TOPLAM RAPOR" value={statsLoading ? '...' : stats.total} variant="default" />
+                            <StatCard label="ACİL MÜDAHALE" value={statsLoading ? '...' : stats.urgent} variant="alert" />
+                            <StatCard label="DEVAM EDEN" value={statsLoading ? '...' : stats.ongoing} variant="progress" />
+                            <StatCard label="TAMAMLANAN" value={statsLoading ? '...' : stats.completed} variant="completed" />
                         </div>
 
                         <section className="issues-section" aria-labelledby="issues-section-title">
@@ -194,65 +231,127 @@ export default function CitizenDashboard() {
                                 </div>
                             </div>
 
-                            {filteredIssueCards.length === 0 ? (
+                            {issuesLoading ? (
+                                <div className="issues-empty-state">
+                                    <p>Sorunlar yükleniyor...</p>
+                                </div>
+                            ) : issuesError ? (
+                                <div className="issues-empty-state">
+                                    <p>{issuesError}</p>
+                                </div>
+                            ) : filteredIssueCards.length === 0 ? (
                                 <div className="issues-empty-state">
                                     <p>
-                                        <strong>&quot;{addressQuery}&quot;</strong> adresine uygun sorun bulunamadı.
+                                        {addressQuery.trim() ? (
+                                            <>
+                                                <strong>&quot;{addressQuery}&quot;</strong> adresine uygun sorun bulunamadı.
+                                            </>
+                                        ) : (
+                                            'Henüz kayıtlı altyapı sorunu bulunmuyor.'
+                                        )}
                                     </p>
-                                    <button type="button" onClick={() => setAddressQuery('')}>
-                                        Aramayı temizle
-                                    </button>
+                                    {addressQuery.trim() && (
+                                        <button type="button" onClick={() => setAddressQuery('')}>
+                                            Aramayı temizle
+                                        </button>
+                                    )}
                                 </div>
                             ) : (
-                                <div className="cards-grid">
-                                    {filteredIssueCards.map((card) => (
+                                <>
+                                    <div className="cards-grid">
+                                    {paginatedIssueCards.map((card) => (
                                         <IssueCard
                                             key={card.id}
                                             {...card}
-                                            onClick={() => setCurrentView('tracking')}
+                                            onClick={() => {
+                                                setSelectedTrackingIssueId(card.id);
+                                                setCurrentView('tracking');
+                                            }}
                                         />
                                     ))}
-                                    <IssueCard isQuickReport onClick={() => setCurrentView('report')} />
-                                </div>
+                                    </div>
+
+                                    {filteredIssueCards.length > ISSUES_PER_PAGE && (
+                                        <div className="issues-pagination">
+                                            <button
+                                                type="button"
+                                                className="issues-page-btn"
+                                                onClick={() => goToIssuePage(issuePage - 1)}
+                                                disabled={issuePage === 1}
+                                            >
+                                                ← Önceki
+                                            </button>
+
+                                            <div className="issues-page-numbers">
+                                                {Array.from({ length: totalIssuePages }, (_, i) => i + 1).map((page) => (
+                                                    <button
+                                                        key={page}
+                                                        type="button"
+                                                        className={`issues-page-num${page === issuePage ? ' active' : ''}`}
+                                                        onClick={() => goToIssuePage(page)}
+                                                        aria-current={page === issuePage ? 'page' : undefined}
+                                                    >
+                                                        {page}
+                                                    </button>
+                                                ))}
+                                            </div>
+
+                                            <button
+                                                type="button"
+                                                className="issues-page-btn"
+                                                onClick={() => goToIssuePage(issuePage + 1)}
+                                                disabled={issuePage === totalIssuePages}
+                                            >
+                                                Sonraki →
+                                            </button>
+                                        </div>
+                                    )}
+
+                                    {filteredIssueCards.length > 0 && (
+                                        <p className="issues-page-info">
+                                            {issueRangeStart}–{issueRangeEnd} / {filteredIssueCards.length} sorun gösteriliyor
+                                            {totalIssuePages > 1 && ` · Sayfa ${issuePage} / ${totalIssuePages}`}
+                                        </p>
+                                    )}
+
+                                    <div className="cards-grid cards-grid--quick">
+                                        <IssueCard isQuickReport onClick={() => setCurrentView('report')} />
+                                    </div>
+                                </>
                             )}
                         </section>
-
-                        <div className="promo-banner">
-                            <div>
-                                <h2>SmartMesh Mobil Uygulaması</h2>
-                                <p>
-                                    Saha raporlarını anlık olarak takip etmek ve bildirim almak için
-                                    uygulamamızı indirin.
-                                </p>
-                            </div>
-                            <div className="store-buttons">
-                                <button type="button" className="store-btn">APP STORE</button>
-                                <button type="button" className="store-btn">GOOGLE PLAY</button>
-                            </div>
-                        </div>
                     </>
                 )}
 
                 {currentView === 'report' && (
-                    <CitizenReportForm
-                        category={category}
-                        setCategory={setCategory}
-                        description={description}
-                        setDescription={setDescription}
-                        handleSubmitReport={handleSubmitReport}
-                        successMessage={successMessage}
-                    />
+                    <CitizenReportForm onSuccess={() => setCurrentView('requests')} />
                 )}
 
                 {currentView === 'requests' && (
                     <CitizenRequests
                         onCreateRequest={() => setCurrentView('report')}
-                        onViewDetail={() => setCurrentView('tracking')}
+                        onViewDetail={(issue) => {
+                            setSelectedTrackingIssueId(issue.id);
+                            setCurrentView('tracking');
+                        }}
                     />
                 )}
 
                 {currentView === 'tracking' && (
-                    <CitizenReportDetail onBack={() => setCurrentView('requests')} />
+                    selectedTrackingIssueId ? (
+                        <CitizenReportDetail
+                            issueId={selectedTrackingIssueId}
+                            onBack={() => setSelectedTrackingIssueId(null)}
+                        />
+                    ) : (
+                        <CitizenReportTracking
+                            onViewDetail={(issue) => setSelectedTrackingIssueId(issue.id)}
+                        />
+                    )
+                )}
+
+                {currentView === 'settings' && (
+                    <CitizenSettings onProfileUpdate={setUserName} />
                 )}
             </main>
 

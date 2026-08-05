@@ -1,20 +1,58 @@
 const issueService = require('../services/issue_service');
+const navigationService = require('../services/navigation_service');
 
 // Yeni arıza kaydı oluşturan fonksiyon (Multer Desteği Eklendi)
 exports.createIssue = async (req, res, next) => {
     try {
-        // Form-data ile gelen metinsel veriler ve dosya bilgisi
-        const issueData = { ...req.body };
+        if (!req.file) {
+            return res.status(400).json({ hata: 'Görsel yüklemek zorunludur.' });
+        }
 
-        // Eğer multer ile bir dosya yüklendiyse, dosya yolunu veriye ekliyoruz
-        if (req.file) {
-            issueData.imageUrl = `/uploads/${req.file.filename}`;
+        const { title, description, categoryId, latitude, longitude, adressText } = req.body;
+
+        if (!title?.trim()) {
+            return res.status(400).json({ hata: 'Başlık zorunludur.' });
+        }
+        if (!description?.trim()) {
+            return res.status(400).json({ hata: 'Açıklama zorunludur.' });
+        }
+        if (!adressText?.trim()) {
+            return res.status(400).json({ hata: 'Adres girmek zorunludur.' });
+        }
+        if (!latitude || !longitude) {
+            return res.status(400).json({ hata: 'Haritadan konum seçmek zorunludur.' });
+        }
+
+        const issueData = {
+            title: title.trim(),
+            description: description.trim(),
+            latitude,
+            longitude,
+            adressText: adressText.trim(),
+            citizenId: req.user.id,
+            photoUrl: `/uploads/${req.file.filename}`,
+        };
+
+        if (categoryId) {
+            issueData.categoryId = categoryId;
         }
 
         const newIssue = await issueService.createIssue(issueData);
-        res.status(201).json({ mesaj: 'Arıza başarıyla oluşturuldu!', issue: newIssue });
+
+        const priorityLabels = { low: 'Düşük', medium: 'Orta', high: 'Yüksek' };
+
+        res.status(201).json({
+            mesaj: 'Arıza başarıyla oluşturuldu!',
+            issue: newIssue,
+            smartMeshAi: {
+                source: 'SmartMesh AI',
+                category: newIssue.aiCategory,
+                priority: newIssue.aiPriority,
+                priorityLabel: priorityLabels[newIssue.aiPriority] || 'Orta',
+            },
+        });
     } catch (error) {
-        next(error); // Global Error Handler'a yönlendiriyoruz
+        next(error);
     }
 };
 
@@ -65,7 +103,11 @@ exports.assignIssueToWorker = async (req, res, next) => {
         const { id } = req.params;
         const { assignedWorkerId } = req.body;
         
-        const updatedIssue = await issueService.assignIssueToWorker(id, assignedWorkerId);
+        const updatedIssue = await issueService.assignIssueToWorker(
+            id,
+            assignedWorkerId,
+            req.user.id
+        );
         
         res.status(200).json({ mesaj: 'Arıza başarıyla çalışana atandı.', issue: updatedIssue });
     } catch (error) {
@@ -75,8 +117,92 @@ exports.assignIssueToWorker = async (req, res, next) => {
 
 exports.getMyIssueStats = async (req, res, next) => {
     try {
-        const stats = await issueService.getCitizenIssueStats(req.user.id);
+        const stats =
+            req.user.role === 'worker'
+                ? await issueService.getWorkerIssueStats(req.user.id)
+                : await issueService.getCitizenIssueStats(req.user.id);
         res.status(200).json(stats);
+    } catch (error) {
+        next(error);
+    }
+};
+
+exports.getMyIssues = async (req, res, next) => {
+    try {
+        const userId = Number(req.user.id);
+
+        if (req.user.role === 'worker') {
+            const issues = await issueService.getIssuesByWorker(userId);
+            return res.status(200).json(issues);
+        }
+
+        const issues = await issueService.getIssuesByCitizen(userId);
+        res.status(200).json(issues);
+    } catch (error) {
+        next(error);
+    }
+};
+
+exports.getAdminIssueStats = async (req, res, next) => {
+    try {
+        const stats = await issueService.getAdminIssueStats();
+        res.status(200).json(stats);
+    } catch (error) {
+        next(error);
+    }
+};
+
+exports.getSuperAdminStats = async (req, res, next) => {
+    try {
+        const stats = await issueService.getSuperAdminStats();
+        res.status(200).json(stats);
+    } catch (error) {
+        next(error);
+    }
+};
+
+exports.startIssueProgress = async (req, res, next) => {
+    try {
+        const issue = await issueService.startIssueProgress(req.params.id, req.user.id);
+        res.status(200).json({ mesaj: 'Görev işleme alındı.', issue });
+    } catch (error) {
+        next(error);
+    }
+};
+
+exports.completeIssue = async (req, res, next) => {
+    try {
+        if (!req.file) {
+            return res.status(400).json({ hata: 'Tamamlama fotoğrafı zorunludur.' });
+        }
+
+        const { resolutionNotes } = req.body;
+        const issue = await issueService.completeIssue(req.params.id, req.user.id, {
+            resolutionNotes,
+            resolutionPhotoUrl: `/uploads/${req.file.filename}`,
+        });
+
+        res.status(200).json({ mesaj: 'Görev tamamlandı.', issue });
+    } catch (error) {
+        next(error);
+    }
+};
+
+exports.getIssueNavigation = async (req, res, next) => {
+    try {
+        const issue = await issueService.getIssueById(req.params.id);
+
+        if (req.user.role === 'worker' && Number(issue.assignedWorkerId) !== Number(req.user.id)) {
+            return res.status(403).json({ hata: 'Bu göreve erişim yetkiniz yok.' });
+        }
+
+        const navigation = await navigationService.getIssueNavigation(
+            req.params.id,
+            req.user.id,
+            { latitude: req.query.lat, longitude: req.query.lng }
+        );
+
+        res.status(200).json(navigation);
     } catch (error) {
         next(error);
     }

@@ -6,6 +6,9 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
+    "setup:pgrouting": "node scripts/setup_pgrouting.js",
+    "import:osm-samsun": "node scripts/import_osm_samsun.js",
+    "rebuild:topology": "node scripts/rebuild_osm_topology.js",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [],

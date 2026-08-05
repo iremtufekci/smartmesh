@@ -31,35 +31,45 @@
     line-height: 1.5;
 }
 
-.settings-meta {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 4px;
-    background: #f1f5f9;
-    padding: 10px 14px;
-    border-radius: 8px;
-    border: 1px solid #e2e8f0;
-}
-
-.settings-id {
-    font-size: 11px;
-    font-weight: 700;
-    color: #64748b;
-    font-family: ui-monospace, monospace;
-}
-
-.settings-hash {
-    font-size: 10px;
-    color: #94a3b8;
-    font-family: ui-monospace, monospace;
-}
-
 .settings-grid {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
     gap: 24px;
     margin-bottom: 32px;
+}
+
+.settings-card--profile {
+    grid-column: 1 / -1;
+}
+
+.settings-loading {
+    padding: 24px 12px;
+    color: #64748b;
+    font-size: 14px;
+}
+
+.settings-message {
+    margin: 0 0 20px;
+    padding: 12px 14px;
+    border-radius: 8px;
+    font-size: 13px;
+}
+
+.settings-message--error {
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #dc2626;
+}
+
+.settings-message--success {
+    background: #dcfce7;
+    border: 1px solid #bbf7d0;
+    color: #15803d;
+}
+
+.settings-btn--primary:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
 }
 
 .settings-card {
@@ -207,135 +217,6 @@
     line-height: 1.5;
 }
 
-.notifications-grid {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-}
-
-.notif-header-row,
-.notif-row {
-    display: grid;
-    grid-template-columns: 1fr 60px 60px 60px;
-    align-items: center;
-    gap: 12px;
-}
-
-.notif-header-row span {
-    font-size: 10px;
-    font-weight: 700;
-    color: #94a3b8;
-    letter-spacing: 0.5px;
-    text-align: center;
-}
-
-.notif-header-row span:first-child {
-    text-align: left;
-}
-
-.notif-row {
-    padding: 10px 0;
-    border-top: 1px solid #f1f5f9;
-}
-
-.notif-label {
-    font-size: 13px;
-    color: #334155;
-    font-weight: 500;
-}
-
-.notif-check {
-    display: flex;
-    justify-content: center;
-    cursor: pointer;
-}
-
-.notif-check input {
-    position: absolute;
-    opacity: 0;
-    width: 0;
-    height: 0;
-}
-
-.check-box {
-    width: 20px;
-    height: 20px;
-    border: 2px solid #cbd5e1;
-    border-radius: 4px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    transition: 0.2s;
-}
-
-.notif-check input:checked + .check-box {
-    background: #1e3a8a;
-    border-color: #1e3a8a;
-}
-
-.notif-check input:checked + .check-box::after {
-    content: '✓';
-    color: white;
-    font-size: 12px;
-    font-weight: 700;
-}
-
-.appearance-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 24px;
-}
-
-.appearance-col {
-    display: flex;
-    flex-direction: column;
-    gap: 16px;
-}
-
-.theme-toggle {
-    display: flex;
-    gap: 0;
-    border: 1px solid #cbd5e1;
-    border-radius: 8px;
-    overflow: hidden;
-}
-
-.theme-btn {
-    flex: 1;
-    padding: 10px 16px;
-    border: none;
-    background: #f8fafc;
-    font-size: 12px;
-    font-weight: 700;
-    color: #64748b;
-    cursor: pointer;
-    font-family: inherit;
-    transition: 0.2s;
-}
-
-.theme-btn.active {
-    background: white;
-    color: #1e3a8a;
-    box-shadow: inset 0 0 0 2px #1e3a8a;
-}
-
-.checkbox-row {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    font-size: 13px;
-    color: #334155;
-    cursor: pointer;
-    margin-bottom: 8px;
-    font-weight: 400;
-}
-
-.checkbox-row input {
-    width: 16px;
-    height: 16px;
-    accent-color: #1e3a8a;
-}
-
 .settings-actions {
     display: flex;
     justify-content: flex-end;
@@ -393,10 +274,6 @@
         flex-direction: column;
     }
 
-    .settings-meta {
-        align-items: flex-start;
-    }
-
     .profile-section {
         flex-direction: column;
         align-items: center;
@@ -404,16 +281,6 @@
 
     .field-row {
         grid-template-columns: 1fr;
-    }
-
-    .appearance-grid {
-        grid-template-columns: 1fr;
-    }
-
-    .notif-header-row,
-    .notif-row {
-        grid-template-columns: 1fr 50px 50px 50px;
-        font-size: 12px;
     }
 
     .settings-actions {

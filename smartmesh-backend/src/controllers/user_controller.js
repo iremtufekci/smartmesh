@@ -11,6 +11,122 @@ exports.getAllUsers = async (req, res) => {
     }
 };
 
+exports.getWorkers = async (req, res) => {
+    try {
+        const workers = await userService.getWorkers();
+        res.status(200).json(workers);
+    } catch (error) {
+        console.error('Error fetching workers:', error);
+        res.status(500).json({ error: 'Internal Server Error' });
+    }
+};
+
+exports.getAdmins = async (req, res) => {
+    try {
+        const result = await userService.getAdmins();
+        res.status(200).json(result);
+    } catch (error) {
+        console.error('Error fetching admins:', error);
+        res.status(500).json({ error: 'Internal Server Error' });
+    }
+};
+
+exports.getManagedUsers = async (req, res) => {
+    try {
+        const result = await userService.getManagedUsers();
+        res.status(200).json(result);
+    } catch (error) {
+        console.error('Error fetching managed users:', error);
+        res.status(500).json({ error: 'Internal Server Error' });
+    }
+};
+
+exports.updateAdminAccountStatus = async (req, res) => {
+    try {
+        const { accountStatus, suspensionReason } = req.body;
+        const admin = await userService.getUserById(req.params.id);
+
+        if (!admin || admin.role !== 'admin') {
+            return res.status(404).json({ error: 'Admin bulunamadı.' });
+        }
+
+        if (!['active', 'suspended'].includes(accountStatus)) {
+            return res.status(400).json({ error: 'Geçersiz hesap durumu.' });
+        }
+
+        const updatedAdmin = await userService.updateUser(req.params.id, {
+            accountStatus,
+            suspensionReason: accountStatus === 'suspended' ? suspensionReason : null,
+        });
+
+        const { password, ...safeAdmin } = updatedAdmin.toJSON();
+
+        res.status(200).json({
+            mesaj: accountStatus === 'suspended'
+                ? 'Admin hesabı askıya alındı.'
+                : 'Admin hesabı tekrar aktifleştirildi.',
+            admin: safeAdmin,
+        });
+    } catch (error) {
+        res.status(400).json({ error: error.message });
+    }
+};
+
+exports.revokeAdminPrivileges = async (req, res) => {
+    try {
+        const user = await userService.revokeAdminRole(req.params.id);
+        res.status(200).json({
+            mesaj: `${user.name} artık vatandaş olarak kayıtlı. Admin yetkileri kaldırıldı.`,
+            user,
+        });
+    } catch (error) {
+        res.status(400).json({ error: error.message });
+    }
+};
+
+exports.promoteManagedUserToAdmin = async (req, res) => {
+    try {
+        const user = await userService.promoteUserToAdmin(req.params.id);
+        res.status(200).json({
+            mesaj: `${user.name} belediye admini olarak atandı.`,
+            user,
+        });
+    } catch (error) {
+        res.status(400).json({ error: error.message });
+    }
+};
+
+exports.updateManagedUserAccountStatus = async (req, res) => {
+    try {
+        const { accountStatus, suspensionReason } = req.body;
+        const user = await userService.getUserById(req.params.id);
+
+        if (!user || !['worker', 'citizen'].includes(user.role)) {
+            return res.status(404).json({ error: 'Kullanıcı bulunamadı.' });
+        }
+
+        if (!['active', 'suspended'].includes(accountStatus)) {
+            return res.status(400).json({ error: 'Geçersiz hesap durumu.' });
+        }
+
+        const updatedUser = await userService.updateUser(req.params.id, {
+            accountStatus,
+            suspensionReason: accountStatus === 'suspended' ? suspensionReason : null,
+        });
+
+        const { password, ...safeUser } = updatedUser.toJSON();
+
+        res.status(200).json({
+            mesaj: accountStatus === 'suspended'
+                ? 'Hesap askıya alındı.'
+                : 'Hesap tekrar aktifleştirildi.',
+            user: safeUser,
+        });
+    } catch (error) {
+        res.status(400).json({ error: error.message });
+    }
+};
+
 // ID'ye göre kullanıcıyı getiren fonksiyon
 exports.getUserById = async (req, res) => {
     try {
@@ -46,6 +162,49 @@ exports.updateUser = async (req, res) => {
         res.status(200).json({ mesaj: 'Kullanıcı başarıyla güncellendi!', user: updatedUser });
     } catch (error) {
         res.status(500).json({ hata: 'Güncelleme başarısız: ' + error.message });
+    }
+};
+
+exports.updateMyLocation = async (req, res) => {
+    try {
+        const { latitude, longitude } = req.body;
+
+        if (latitude == null || longitude == null) {
+            return res.status(400).json({ error: 'Enlem ve boylam zorunludur.' });
+        }
+
+        const location = await userService.updateWorkerLocation(req.user.id, latitude, longitude);
+        res.status(200).json({ mesaj: 'Konum güncellendi.', location });
+    } catch (error) {
+        res.status(400).json({ error: error.message });
+    }
+};
+
+exports.updateMyProfile = async (req, res) => {
+    try {
+        const user = await userService.updateMyProfile(req.user.id, req.body);
+        res.status(200).json({ mesaj: 'Profil güncellendi.', user });
+    } catch (error) {
+        res.status(400).json({ error: error.message });
+    }
+};
+
+exports.changeMyPassword = async (req, res) => {
+    try {
+        const { currentPassword, newPassword } = req.body;
+        await userService.changeMyPassword(req.user.id, currentPassword, newPassword);
+        res.status(200).json({ mesaj: 'Şifre başarıyla güncellendi.' });
+    } catch (error) {
+        res.status(400).json({ error: error.message });
+    }
+};
+
+exports.deactivateMyAccount = async (req, res) => {
+    try {
+        await userService.deactivateMyAccount(req.user.id);
+        res.status(200).json({ mesaj: 'Hesabınız devre dışı bırakıldı.' });
+    } catch (error) {
+        res.status(400).json({ error: error.message });
     }
 };
 

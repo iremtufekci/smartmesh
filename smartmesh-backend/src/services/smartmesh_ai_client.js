@@ -1,0 +1,76 @@
+const fs = require('fs');
+const path = require('path');
+
+const SMARTMESH_AI_URL = (process.env.SMARTMESH_AI_URL || 'http://localhost:8001').replace(/\/$/, '');
+const NAME = 'SmartMesh AI';
+
+function resolvePhotoPath(photoUrl) {
+    if (!photoUrl) return null;
+
+    const filename = path.basename(String(photoUrl).replace(/^\/uploads\//, ''));
+    if (!filename) return null;
+
+    const absolutePath = path.join(__dirname, '..', 'uploads', filename);
+    return fs.existsSync(absolutePath) ? absolutePath : null;
+}
+
+function imageMimeType(filePath) {
+    const ext = path.extname(filePath).toLowerCase();
+    if (ext === '.png') return 'image/png';
+    if (ext === '.webp') return 'image/webp';
+    if (ext === '.gif') return 'image/gif';
+    return 'image/jpeg';
+}
+
+function readImageBase64(photoUrl) {
+    const photoPath = resolvePhotoPath(photoUrl);
+    if (!photoPath) return { imageBase64: null, imageMimeType: null };
+
+    return {
+        imageBase64: fs.readFileSync(photoPath).toString('base64'),
+        imageMimeType: imageMimeType(photoPath),
+    };
+}
+
+/**
+ * smartmesh-ai FastAPI servisine istek atar (Groq bu servisin içindedir).
+ */
+async function analyzeIssue({ title, description, adressText, photoUrl, categories = [] }) {
+    if (!categories.length) {
+        console.warn('[SmartMesh AI Client] Kategori listesi boş.');
+        return null;
+    }
+
+    const { imageBase64, imageMimeType: mime } = readImageBase64(photoUrl);
+
+    try {
+        const response = await fetch(`${SMARTMESH_AI_URL}/api/v1/analyze/issue`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                title,
+                description,
+                adressText,
+                categories,
+                imageBase64,
+                imageMimeType: mime,
+            }),
+        });
+
+        if (!response.ok) {
+            const errText = await response.text();
+            console.error('[SmartMesh AI Client] Servis hatası:', response.status, errText);
+            return null;
+        }
+
+        return await response.json();
+    } catch (error) {
+        console.error('[SmartMesh AI Client] Bağlantı hatası:', error.message);
+        return null;
+    }
+}
+
+module.exports = {
+    NAME,
+    analyzeIssue,
+};

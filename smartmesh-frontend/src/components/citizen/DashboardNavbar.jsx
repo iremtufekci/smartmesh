@@ -1,4 +1,4 @@
-import logoImage from '../../assets/logo.png';
+import { usePortalIdentity } from '../../context/PortalIdentityContext';
 import './DashboardNavbar.css';
 
 const DEFAULT_NAV_ITEMS = [
@@ -16,13 +16,15 @@ export default function DashboardNavbar({
     showPageNav = true,
     largeLogo = false,
 }) {
+    const { logoSrc, appTitle } = usePortalIdentity();
+
     return (
         <header className="dashboard-navbar">
             <div className="nav-left">
                 <button type="button" className="logo-btn" onClick={() => onNavigate?.(navItems[0]?.id)}>
                     <img
-                        src={logoImage}
-                        alt="SmartMesh"
+                        src={logoSrc}
+                        alt={appTitle}
                         className={`brand-logo ${largeLogo ? 'brand-logo--large' : ''}`}
                     />
                 </button>
@@ -44,13 +46,6 @@ export default function DashboardNavbar({
             </div>
 
             <div className="nav-right">
-                <button type="button" className="notification-btn" aria-label="Bildirimler">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                        <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
-                        <path d="M13.73 21a2 2 0 0 1-3.46 0" />
-                    </svg>
-                </button>
-
                 <div className="user-profile">
                     <div className="user-info">
                         <span className="user-name">{userName.toUpperCase()}</span>

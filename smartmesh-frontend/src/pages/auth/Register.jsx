@@ -1,186 +1,105 @@
-import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { usePortalIdentity } from '../../context/PortalIdentityContext';
 import API from '../../services/api';
-import './Register.css'; // Stil dosyamız buradan yükleniyor
+import RegisterFormFields from '../../components/auth/RegisterFormFields';
+import { useRegisterForm } from '../../hooks/useRegisterForm';
+import './Register.css';
 
 export default function Register() {
-    const navigate = useNavigate(); // SPA uyumlu yönlendirme için
-    const [registerType, setRegisterType] = useState('citizen'); // 'citizen' veya 'personnel'
-
-    const [formData, setFormData] = useState({
-        name: '',
-        tcNo: '',
-        phone: '',
-        email: '',
-        password: '',
-        termsAccepted: false
-    });
-
-    const [message, setMessage] = useState('');
-
-    const handleChange = (e) => {
-        const { name, value, type, checked } = e.target;
-        setFormData({ 
-            ...formData, 
-            [name]: type === 'checkbox' ? checked : value 
-        });
-    };
+    const navigate = useNavigate();
+    const { logoSrc } = usePortalIdentity();
+    const {
+        formData,
+        fieldErrors,
+        message,
+        submitting,
+        setMessage,
+        setSubmitting,
+        handleChange,
+        handleBlur,
+        validateAndBuildPayload,
+    } = useRegisterForm('citizen');
 
     const handleSubmit = async (e) => {
         e.preventDefault();
-        
-        if (!formData.termsAccepted) {
-            setMessage('Lütfen kullanım koşullarını ve KVKK metnini onaylayın.');
-            return;
-        }
+
+        const payload = validateAndBuildPayload();
+        if (!payload) return;
+
+        setSubmitting(true);
+        setMessage('');
 
         try {
-            const payload = {
-                name: formData.name,
-                username: formData.tcNo,
-                email: formData.email,
-                password: formData.password,
-                phone: formData.phone,
-                role: registerType === 'citizen' ? 'citizen' : 'personnel'
-            };
-
             await API.post('/auth/register', payload);
             setMessage('Kayıt başarılı! Giriş sayfasına yönlendiriliyorsunuz...');
-            
-            // Sayfa yenilemeden akıcı geçiş
-            setTimeout(() => {
-                navigate('/login');
-            }, 1500);
-
+            setTimeout(() => navigate('/login'), 1500);
         } catch (error) {
             setMessage(error.response?.data?.hata || 'Kayıt sırasında bir hata oluştu.');
+        } finally {
+            setSubmitting(false);
         }
     };
 
     return (
         <div className="register-container">
-            
-            {/* SOL TARAF: Kurumsal Lacivert Alan */}
             <div className="register-left">
                 <div className="brand-logo">
-                    <span>🛡️</span> SmartMesh
+                    <img src={logoSrc} alt="SmartMesh" className="brand-logo-image" />
                 </div>
 
                 <div className="left-hero">
                     <h1>Şehri Yeniden Tanımlayın.</h1>
                     <p>
-                        Altyapı yönetiminde yeni bir dönem. Vatandaşlarımız için şeffaf, saha personellerimiz için yüksek verimli bir ekosistem inşa ediyoruz.
+                        Altyapı yönetiminde yeni bir dönem. Vatandaşlarımız için şeffaf, saha
+                        personellerimiz için yüksek verimli bir ekosistem inşa ediyoruz.
                     </p>
                 </div>
 
+                <div className="register-rules-box">
+                    <strong>Kayıt Kuralları</strong>
+                    <ul>
+                        <li>Ad soyad birlikte ve en az 2 kelime olmalıdır</li>
+                        <li>T.C. kimlik numarası 11 haneli olmalıdır</li>
+                        <li>Telefon 05XX formatında olmalıdır</li>
+                        <li>Şifre en az 8 karakter, büyük/küçük harf ve rakam içermelidir</li>
+                    </ul>
+                </div>
+
                 <div className="system-info">
-                    <div>⚡ MUNICIPAL_VER_4.02</div>
-                    <div>🟢 SYSTEM_STATUS: OPERATIONAL</div>
-                    <div className="copyright">
-                        SMARTMESH MUNICIPAL INFRASTRUCTURE © 2026
-                    </div>
+                    <div className="copyright">SMARTMESH MUNICIPAL INFRASTRUCTURE © 2026</div>
                 </div>
             </div>
 
-            {/* SAĞ TARAF: Kayıt Formu */}
             <div className="register-right">
                 <div className="register-form-wrapper">
-                    
-                    <h2>Yeni Hesap Oluştur</h2>
-                    <p className="register-sub-text">Lütfen kayıt türünü seçerek devam edin.</p>
-
-                    {/* Sekme Seçici (Vatandaş / Saha Görevlisi) */}
                     <div className="tab-container">
-                        <button 
-                            type="button"
-                            onClick={() => setRegisterType('citizen')}
-                            className={`tab-btn ${registerType === 'citizen' ? 'active' : 'inactive'}`}
-                        >
+                        <button type="button" className="tab-btn active">
                             VATANDAŞ KAYDI
                         </button>
-                        <button 
+                        <button
                             type="button"
-                            onClick={() => setRegisterType('personnel')}
-                            className={`tab-btn ${registerType === 'personnel' ? 'active' : 'inactive'}`}
+                            className="tab-btn inactive"
+                            onClick={() => navigate('/register/personnel')}
                         >
-                            SAHA GÖREVLİSİ KAYDI
+                            SAHA PERSONELİ KAYDI
                         </button>
                     </div>
+                    <h2>Yeni Hesap Oluştur</h2>
+                    <p className="register-sub-text">
+                        SmartMesh altyapı bildirim sistemi için vatandaş hesabı oluşturun.
+                    </p>
 
-                    <form onSubmit={handleSubmit} className="form-group">
-                        <div className="input-group">
-                            <label>AD SOYAD</label>
-                            <input 
-                                type="text" 
-                                name="name" 
-                                placeholder="Ahmet Yılmaz" 
-                                value={formData.name} 
-                                onChange={handleChange} 
-                                required 
-                            />
-                        </div>
+                    <form onSubmit={handleSubmit} className="form-group" noValidate>
+                        <RegisterFormFields
+                            formData={formData}
+                            fieldErrors={fieldErrors}
+                            onChange={handleChange}
+                            onBlur={handleBlur}
+                            termsLabel="Kullanım Koşullarını ve KVKK Aydınlatma Metni'ni okudum, kabul ediyorum."
+                        />
 
-                        <div className="input-group">
-                            <label>T.C. KİMLİK NUMARASI</label>
-                            <input 
-                                type="text" 
-                                name="tcNo" 
-                                placeholder="00000000000" 
-                                maxLength="11"
-                                value={formData.tcNo} 
-                                onChange={handleChange} 
-                                required 
-                            />
-                        </div>
-
-                        <div className="input-group">
-                            <label>TELEFON NUMARASI</label>
-                            <input 
-                                type="text" 
-                                name="phone" 
-                                placeholder="0(5XX) XXX XX XX" 
-                                value={formData.phone} 
-                                onChange={handleChange} 
-                                required 
-                            />
-                        </div>
-
-                        <div className="input-group">
-                            <label>E-POSTA ADRESİ</label>
-                            <input 
-                                type="email" 
-                                name="email" 
-                                placeholder="ornek@belediye.gov.tr" 
-                                value={formData.email} 
-                                onChange={handleChange} 
-                                required 
-                            />
-                        </div>
-
-                        <div className="input-group">
-                            <label>ŞİFRE</label>
-                            <input 
-                                type="password" 
-                                name="password" 
-                                placeholder="••••••••" 
-                                value={formData.password} 
-                                onChange={handleChange} 
-                                required 
-                            />
-                        </div>
-
-                        <div className="terms-group">
-                            <input 
-                                type="checkbox" 
-                                name="termsAccepted" 
-                                checked={formData.termsAccepted} 
-                                onChange={handleChange} 
-                            />
-                            <span>Kullanım Koşullarını ve KVKK Aydınlatma Metni'ni okudum, kabul ediyorum.</span>
-                        </div>
-
-                        <button type="submit" className="submit-btn">
-                            KAYIT OL
+                        <button type="submit" className="submit-btn" disabled={submitting}>
+                            {submitting ? 'KAYIT YAPILIYOR...' : 'KAYIT OL'}
                         </button>
                     </form>
 
@@ -194,18 +113,15 @@ export default function Register() {
                         <span>VEYA</span>
                     </div>
 
-                    {/* Giriş sayfasına yenilemeden geçiş */}
-                    <button 
-                        type="button" 
+                    <button
+                        type="button"
                         onClick={() => navigate('/login')}
                         className="secondary-outline-btn"
                     >
                         ZATEN HESABINIZ VAR MI? GİRİŞ YAP
                     </button>
-
                 </div>
             </div>
-
         </div>
     );
 }

@@ -1,24 +1,105 @@
+import { useEffect, useMemo, useState } from 'react';
+import API from '../../services/api';
+import { getUploadUrl } from '../../utils/media';
 import './CitizenReportDetail.css';
 
-export default function CitizenReportDetail({ onBack }) {
+const STATUS_META = {
+    pending: { label: 'Beklemede', dot: 'yellow' },
+    assigned: { label: 'Atandı', dot: 'orange' },
+    in_progress: { label: 'İşlemde', dot: 'blue' },
+    resolved: { label: 'Tamamlandı', dot: 'green' },
+};
+
+const PRIORITY_LABELS = {
+    low: 'Düşük',
+    medium: 'Orta',
+    high: 'Yüksek',
+};
+
+const formatDate = (dateString) =>
+    new Date(dateString).toLocaleDateString('tr-TR', {
+        day: '2-digit',
+        month: 'long',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+    });
+
+const getCoordinates = (issue) => {
+    const coords = issue?.location?.coordinates;
+    if (Array.isArray(coords) && coords.length >= 2) {
+        return { lng: coords[0], lat: coords[1] };
+    }
+    return null;
+};
+
+export default function CitizenReportDetail({ issueId, onBack }) {
+    const [issue, setIssue] = useState(null);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState('');
+
+    useEffect(() => {
+        if (!issueId) return;
+
+        const fetchIssue = async () => {
+            setLoading(true);
+            setError('');
+
+            try {
+                const response = await API.get(`/issues/${issueId}`);
+                setIssue(response.data);
+            } catch (err) {
+                console.error('Şikayet detayı yüklenemedi:', err);
+                setError('Şikayet detayı yüklenirken bir hata oluştu.');
+            } finally {
+                setLoading(false);
+            }
+        };
+
+        fetchIssue();
+    }, [issueId]);
+
+    const statusInfo = STATUS_META[issue?.status] || STATUS_META.pending;
+    const coordinates = useMemo(() => getCoordinates(issue), [issue]);
+    const imageUrl = getUploadUrl(issue?.photoUrl || issue?.imageUrl);
+
+    if (loading) {
+        return (
+            <div className="report-detail-wrapper">
+                <div className="tracking-empty-state">Şikayet detayı yükleniyor...</div>
+            </div>
+        );
+    }
+
+    if (error || !issue) {
+        return (
+            <div className="report-detail-wrapper">
+                <div className="tracking-empty-state">
+                    <p>{error || 'Şikayet bulunamadı.'}</p>
+                    <button type="button" className="outline-action-btn" onClick={onBack}>
+                        ← GERİ DÖN
+                    </button>
+                </div>
+            </div>
+        );
+    }
+
     return (
         <div className="report-detail-wrapper">
             <div className="detail-top-bar">
                 <div className="title-left">
                     <div className="badge-row">
-                        <span className="status-dot yellow"></span>
-                        <span className="report-id">SM-2847-ELK</span>
-                        <span className="type-badge">TECHNICAL_REPORT</span>
+                        <span className={`status-dot ${statusInfo.dot}`}></span>
+                        <span className="report-id">SM-{issue.id}</span>
+                        <span className="type-badge">{statusInfo.label.toUpperCase()}</span>
                     </div>
-                    <h2>Sokak Aydınlatması Arızası</h2>
-                    <p>İstiklal Caddesi No: 45 önündeki aydınlatma direği yanmıyor.</p>
+                    <h2>{issue.title}</h2>
+                    <p>{issue.description}</p>
                 </div>
                 <div className="action-buttons">
                     <button type="button" className="outline-action-btn" onClick={onBack}>
                         ← GERİ DÖN
                     </button>
-                    <button type="button" className="outline-action-btn">EKİP ATA</button>
-                    <button type="button" className="primary-action-btn">DURUMU GÜNCELLE</button>
                 </div>
             </div>
 
@@ -33,7 +114,7 @@ export default function CitizenReportDetail({ onBack }) {
                                 </svg>
                                 İŞLEM GEÇMİŞİ
                             </h3>
-                            <span className="sub-code">DATA_REF_01</span>
+                            <span className="sub-code">SM-{issue.id}</span>
                         </div>
                         <hr className="divider" />
 
@@ -46,44 +127,53 @@ export default function CitizenReportDetail({ onBack }) {
                                 </div>
                                 <div className="timeline-info">
                                     <h4>Bildirim Alındı</h4>
-                                    <span className="timeline-date">12 Ekim 2024 - 09:42</span>
+                                    <span className="timeline-date">{formatDate(issue.createdAt)}</span>
                                     <p className="timeline-desc timeline-desc--highlight">
-                                        &quot;Vatandaş mobil uygulama üzerinden fotoğraf ile bildirim yaptı.&quot;
+                                        Vatandaş bildirimi sisteme kaydedildi.
                                     </p>
                                 </div>
                             </div>
 
-                            <div className="timeline-item completed">
-                                <div className="timeline-icon">
-                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
-                                        <polyline points="20 6 9 17 4 12" />
-                                    </svg>
-                                </div>
-                                <div className="timeline-info">
-                                    <h4>İnceleme Başlatıldı</h4>
-                                    <span className="timeline-date">12 Ekim 2024 - 10:15</span>
-                                    <p className="timeline-desc">Sistem tarafından otomatik kontrol edildi.</p>
-                                </div>
-                            </div>
-
-                            <div className="timeline-item active">
-                                <div className="timeline-icon timeline-icon--active">
-                                    <span className="active-ring"></span>
-                                </div>
-                                <div className="timeline-info">
-                                    <h4>Ekip Yönlendirildi</h4>
-                                    <span className="timeline-date">12 Ekim 2024 - 11:30</span>
-                                    <div className="team-box">
-                                        <span className="team-label">
-                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                                <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z" />
-                                            </svg>
-                                            <strong>Bakım Ekibi #04</strong>
-                                        </span>
-                                        <small>Tahmini varış: 25 dk</small>
+                            {(issue.status === 'assigned' || issue.status === 'in_progress' || issue.status === 'resolved') && (
+                                <div className="timeline-item completed">
+                                    <div className="timeline-icon">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
+                                            <polyline points="20 6 9 17 4 12" />
+                                        </svg>
+                                    </div>
+                                    <div className="timeline-info">
+                                        <h4>İnceleme / Atama</h4>
+                                        <span className="timeline-date">{formatDate(issue.updatedAt)}</span>
+                                        <p className="timeline-desc">Bildirim ilgili birime yönlendirildi.</p>
                                     </div>
                                 </div>
-                            </div>
+                            )}
+
+                            {(issue.status === 'in_progress' || issue.status === 'resolved') && (
+                                <div className={`timeline-item${issue.status === 'in_progress' ? ' active' : ' completed'}`}>
+                                    <div className={`timeline-icon${issue.status === 'in_progress' ? ' timeline-icon--active' : ''}`}>
+                                        {issue.status === 'in_progress' ? (
+                                            <span className="active-ring"></span>
+                                        ) : (
+                                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3">
+                                                <polyline points="20 6 9 17 4 12" />
+                                            </svg>
+                                        )}
+                                    </div>
+                                    <div className="timeline-info">
+                                        <h4>İşlemde</h4>
+                                        <span className="timeline-date">{formatDate(issue.updatedAt)}</span>
+                                        {issue.assignedWorker && (
+                                            <div className="team-box">
+                                                <span className="team-label">
+                                                    <strong>{issue.assignedWorker.name}</strong>
+                                                </span>
+                                                <small>Saha ekibi müdahale ediyor</small>
+                                            </div>
+                                        )}
+                                    </div>
+                                </div>
+                            )}
                         </div>
                     </div>
 
@@ -101,27 +191,31 @@ export default function CitizenReportDetail({ onBack }) {
                         <div className="details-grid-info">
                             <div>
                                 <span className="info-label">Kategori</span>
-                                <p className="info-val">Aydınlatma</p>
+                                <p className="info-val">{issue.Category?.name || 'Genel'}</p>
                             </div>
                             <div>
                                 <span className="info-label">Önem Derecesi</span>
                                 <p className="info-val alert-text">
-                                    <span className="priority-icon">!</span> Orta
+                                    <span className="priority-icon">!</span> {PRIORITY_LABELS[issue.aiPriority] || 'Orta'}
                                 </p>
                             </div>
                         </div>
                         <div className="coord-section">
-                            <span className="info-label">Koordinat Verisi</span>
+                            <span className="info-label">Adres</span>
                             <div className="coord-box">
-                                <code>41°00&apos;49&quot;N 28°57&apos;18&quot;E</code>
-                                <button type="button" className="copy-btn" aria-label="Koordinatı kopyala">
-                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                        <rect x="9" y="9" width="13" height="13" rx="2" />
-                                        <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-                                    </svg>
-                                </button>
+                                <code>{issue.adressText}</code>
                             </div>
                         </div>
+                        {coordinates && (
+                            <div className="coord-section">
+                                <span className="info-label">Koordinat Verisi</span>
+                                <div className="coord-box">
+                                    <code>
+                                        {coordinates.lat.toFixed(6)}° N, {coordinates.lng.toFixed(6)}° E
+                                    </code>
+                                </div>
+                            </div>
+                        )}
                     </div>
                 </div>
 
@@ -129,7 +223,7 @@ export default function CitizenReportDetail({ onBack }) {
                     <div className="map-view-box">
                         <div className="map-pin">📍</div>
                         <div className="map-pin-badge">
-                            <span className="gps-dot"></span> GPS_LOCK_VERIFIED
+                            <span className="gps-dot"></span> {issue.adressText}
                         </div>
                     </div>
                 </div>
@@ -147,32 +241,18 @@ export default function CitizenReportDetail({ onBack }) {
                             </h3>
                         </div>
                         <hr className="divider" />
-                        <div className="image-preview-container">
-                            <img
-                                src="https://images.unsplash.com/photo-1513836279014-a89f7a76ae86?q=80&w=600&auto=format&fit=crop"
-                                alt="Arıza görseli"
-                            />
-                            <button type="button" className="zoom-btn" aria-label="Görseli büyüt">
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                    <circle cx="11" cy="11" r="8" />
-                                    <path d="m21 21-4.3-4.3" />
-                                    <line x1="11" y1="8" x2="11" y2="14" />
-                                    <line x1="8" y1="11" x2="14" y2="11" />
-                                </svg>
-                            </button>
-                        </div>
-                        <div className="image-meta">
-                            <span>IMG_39284.JPG</span>
-                            <small>1.2 MB | 4032x3024</small>
-                        </div>
-                        <button type="button" className="download-btn">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                                <polyline points="7 10 12 15 17 10" />
-                                <line x1="12" y1="15" x2="12" y2="3" />
-                            </svg>
-                            İNDİR
-                        </button>
+                        {imageUrl ? (
+                            <>
+                                <div className="image-preview-container">
+                                    <img src={imageUrl} alt={issue.title} />
+                                </div>
+                                <div className="image-meta">
+                                    <span>Bildirim Görseli</span>
+                                </div>
+                            </>
+                        ) : (
+                            <p className="timeline-desc">Bu bildirime görsel eklenmemiş.</p>
+                        )}
                     </div>
                 </div>
             </div>

@@ -1,79 +1,213 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import API from '../../services/api';
 import './SuperAdminLogs.css';
 
-const LOG_ENTRIES = [
-    {
-        timestamp: '2023-11-24 14:22:15.003',
-        module: 'FIELD_OPS',
-        level: 'CRITICAL',
-        entityId: 'NODE-3392-A',
-        description: 'Main grid pressure sensor failure detected in Sector 7. Automated shutdown initiated.',
-        critical: true,
-    },
-    {
-        timestamp: '2023-11-24 14:21:58.441',
-        module: 'AUTH',
-        level: 'ERROR',
-        entityId: 'USER-9921-X',
-        description: 'Repeated failed login attempt from IP 192.168.44.12 — account temporarily locked.',
-    },
-    {
-        timestamp: '2023-11-24 14:20:33.112',
-        module: 'DATABASE',
-        level: 'WARN',
-        entityId: 'DB-REPLICA-02',
-        description: 'Replication lag exceeded threshold (420ms). Failover evaluation scheduled.',
-    },
-    {
-        timestamp: '2023-11-24 14:19:07.887',
-        module: 'SYS',
-        level: 'INFO',
-        entityId: 'CORE-SYNC-01',
-        description: 'Scheduled infrastructure sync completed successfully across 24 nodes.',
-    },
-    {
-        timestamp: '2023-11-24 14:17:42.556',
-        module: 'FIELD_OPS',
-        level: 'INFO',
-        entityId: 'UNIT-12',
-        description: 'Maintenance dispatch acknowledged. ETA 18 minutes to Zone 4 South.',
-    },
-    {
-        timestamp: '2023-11-24 14:16:01.203',
-        module: 'AUTH',
-        level: 'INFO',
-        entityId: 'USER-4402-A',
-        description: 'Admin session established. Role: Belediye Admin. District: Kadıköy.',
-    },
-    {
-        timestamp: '2023-11-24 14:14:28.991',
-        module: 'DATABASE',
-        level: 'ERROR',
-        entityId: 'DB-PRIMARY-01',
-        description: 'Query timeout on report aggregation pipeline. Retry attempt 2 of 3 initiated.',
-    },
-    {
-        timestamp: '2023-11-24 14:12:55.774',
-        module: 'SYS',
-        level: 'WARN',
-        entityId: 'NODE-C9',
-        description: 'Map cluster load at 78%. Auto-scaling policy evaluation triggered.',
-    },
-];
+const MODULE_LABELS = {
+    field_ops: 'SAHA OPS',
+    auth: 'KİMLİK',
+    database: 'VERİTABANI',
+    sys: 'SİSTEM',
+};
 
-const SUMMARY_CARDS = [
-    { id: 'error-rate', label: 'Error Rate', value: '2.4%', sub: 'Last 24 hours', icon: 'chart' },
-    { id: 'critical', label: 'Critical Events', value: '14', sub: '+4 since last hour', icon: 'alert', variant: 'danger' },
-    { id: 'auth', label: 'Auth Failures', value: '23', sub: 'Blocked attempts', icon: 'lock' },
-];
+const MODULE_FILTER_LABELS = {
+    field_ops: 'Saha Operasyonları',
+    auth: 'Kimlik Doğrulama',
+    database: 'Veritabanı',
+    sys: 'Sistem',
+};
 
-const ACTIVE_FILTERS = [
-    { id: 'module', label: 'Module: FIELD_OPS' },
-    { id: 'severity', label: 'Severity: ERROR, CRITICAL' },
-];
+const LEVEL_LABELS = {
+    info: 'BİLGİ',
+    warning: 'UYARI',
+    error: 'HATA',
+};
+
+const LEVEL_CSS = {
+    info: 'info',
+    warning: 'warn',
+    error: 'error',
+};
+
+const SEVERITY_TO_LEVEL = {
+    critical: 'error',
+    error: 'error',
+    warn: 'warning',
+    info: 'info',
+};
+
+const DATE_PERIOD_MS = {
+    '24h': 24 * 60 * 60 * 1000,
+    '7d': 7 * 24 * 60 * 60 * 1000,
+    '30d': 30 * 24 * 60 * 60 * 1000,
+};
+
+const DEFAULT_FILTERS = {
+    datePeriod: 'all',
+    module: 'all',
+    severity: 'all',
+    keyword: '',
+};
+
+const detectModule = (message = '') => {
+    const text = message.toLowerCase();
+    if (['giriş', 'şifre', 'askı', 'kimlik', 'oturum'].some((term) => text.includes(term))) return 'auth';
+    if (['bildirim', 'personel', 'atandı', 'çözüldü', 'sm-'].some((term) => text.includes(term))) return 'field_ops';
+    if (['veritabanı', 'database', 'replika', 'sorgu'].some((term) => text.includes(term))) return 'database';
+    return 'sys';
+};
+
+const formatTimestamp = (dateString) =>
+    new Date(dateString).toLocaleString('tr-TR', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+    });
+
+const getEntityId = (log) => {
+    const smMatch = log.message?.match(/SM-\d+/i);
+    if (smMatch) return smMatch[0].toUpperCase();
+    if (log.ipAddress) return log.ipAddress;
+    return `LOG-${log.id}`;
+};
+
+const getDateFromIso = (period) => {
+    if (!period || period === 'all') return undefined;
+    const ms = DATE_PERIOD_MS[period];
+    if (!ms) return undefined;
+    return new Date(Date.now() - ms).toISOString();
+};
 
 export default function SuperAdminLogs() {
     const [liveTail, setLiveTail] = useState(true);
+    const [filters, setFilters] = useState(DEFAULT_FILTERS);
+    const [logs, setLogs] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState('');
+
+    const fetchLogs = useCallback(async () => {
+        setLoading(true);
+        setError('');
+
+        try {
+            const params = {};
+
+            const dateFrom = getDateFromIso(filters.datePeriod);
+            if (dateFrom) params.dateFrom = dateFrom;
+
+            if (filters.module !== 'all') params.module = filters.module;
+
+            if (filters.severity !== 'all') {
+                params.level = SEVERITY_TO_LEVEL[filters.severity];
+            }
+
+            if (filters.keyword.trim()) params.search = filters.keyword.trim();
+
+            const response = await API.get('/system-logs', { params });
+            let data = Array.isArray(response.data) ? response.data : [];
+
+            if (filters.severity === 'critical') {
+                data = data.filter((log) => log.level === 'error');
+            }
+
+            setLogs(data);
+        } catch (err) {
+            console.error('Sistem logları yüklenemedi:', err);
+            setError('Sistem logları yüklenirken bir hata oluştu.');
+            setLogs([]);
+        } finally {
+            setLoading(false);
+        }
+    }, [filters]);
+
+    useEffect(() => {
+        fetchLogs();
+    }, [fetchLogs]);
+
+    useEffect(() => {
+        if (!liveTail) return undefined;
+
+        const interval = setInterval(fetchLogs, 15000);
+        return () => clearInterval(interval);
+    }, [liveTail, fetchLogs]);
+
+    const activeFilterChips = useMemo(() => {
+        const chips = [];
+
+        if (filters.datePeriod !== 'all') {
+            const labels = { '24h': 'Son 24 Saat', '7d': 'Son 7 Gün', '30d': 'Son 30 Gün' };
+            chips.push({ id: 'date', label: `Tarih: ${labels[filters.datePeriod]}` });
+        }
+        if (filters.module !== 'all') {
+            chips.push({ id: 'module', label: `Modül: ${MODULE_FILTER_LABELS[filters.module]}` });
+        }
+        if (filters.severity !== 'all') {
+            const labels = { critical: 'Kritik', error: 'Hata', warn: 'Uyarı', info: 'Bilgi' };
+            chips.push({ id: 'severity', label: `Seviye: ${labels[filters.severity]}` });
+        }
+        if (filters.keyword.trim()) {
+            chips.push({ id: 'keyword', label: `Arama: ${filters.keyword.trim()}` });
+        }
+
+        return chips;
+    }, [filters]);
+
+    const summaryStats = useMemo(() => {
+        const now = Date.now();
+        const last24h = logs.filter((log) => now - new Date(log.createdAt).getTime() <= DATE_PERIOD_MS['24h']);
+        const last1h = logs.filter((log) => now - new Date(log.createdAt).getTime() <= 60 * 60 * 1000);
+        const errors24h = last24h.filter((log) => log.level === 'error').length;
+        const errorRate = last24h.length > 0 ? `${Math.round((errors24h / last24h.length) * 100)}%` : '0%';
+        const critical1h = last1h.filter((log) => log.level === 'error').length;
+        const authFailures = logs.filter(
+            (log) => detectModule(log.message) === 'auth' && log.level === 'error'
+        ).length;
+
+        return {
+            errorRate,
+            critical1h,
+            authFailures,
+        };
+    }, [logs]);
+
+    const handleFilterChange = (key, value) => {
+        setFilters((prev) => ({ ...prev, [key]: value }));
+    };
+
+    const handleRemoveChip = (chipId) => {
+        setFilters((prev) => ({
+            ...prev,
+            ...(chipId === 'date' && { datePeriod: 'all' }),
+            ...(chipId === 'module' && { module: 'all' }),
+            ...(chipId === 'severity' && { severity: 'all' }),
+            ...(chipId === 'keyword' && { keyword: '' }),
+        }));
+    };
+
+    const handleClearFilters = () => {
+        setFilters(DEFAULT_FILTERS);
+    };
+
+    const summaryCards = [
+        { id: 'error-rate', label: 'Hata Oranı', value: summaryStats.errorRate, sub: 'Son 24 saat', icon: 'chart' },
+        {
+            id: 'critical',
+            label: 'Kritik Olaylar',
+            value: String(summaryStats.critical1h),
+            sub: 'Son 1 saat',
+            icon: 'alert',
+            variant: 'danger',
+        },
+        {
+            id: 'auth',
+            label: 'Giriş Hataları',
+            value: String(summaryStats.authFailures),
+            sub: 'Filtrelenmiş kayıtlar',
+            icon: 'lock',
+        },
+    ];
 
     return (
         <div className="superadmin-logs">
@@ -83,15 +217,15 @@ export default function SuperAdminLogs() {
                         <span className="superadmin-logs-tag-dot" aria-hidden="true" />
                         SM-LOG-VIEWER-01
                     </span>
-                    <h1>System Logs</h1>
+                    <h1>Sistem Logları</h1>
                     <p>
-                        Audit trail for infrastructure maintenance, authentication events,
-                        and field operation synchronization.
+                        Altyapı bakımı, kimlik doğrulama olayları ve saha operasyonları için
+                        sistem denetim kayıtları.
                     </p>
                 </div>
                 <div className="superadmin-logs-live">
                     <label className="superadmin-logs-toggle-label">
-                        <span>Live Tail</span>
+                        <span>Canlı Akış</span>
                         <button
                             type="button"
                             role="switch"
@@ -104,7 +238,7 @@ export default function SuperAdminLogs() {
                     </label>
                     <span className="superadmin-logs-realtime">
                         <span className="superadmin-logs-realtime-dot" aria-hidden="true" />
-                        Real-time
+                        Anlık
                     </span>
                 </div>
             </div>
@@ -112,105 +246,149 @@ export default function SuperAdminLogs() {
             <div className="superadmin-logs-filters">
                 <div className="superadmin-logs-filter-grid">
                     <div className="superadmin-logs-field">
-                        <label htmlFor="log-date">Date Period</label>
-                        <select id="log-date" defaultValue="24h">
-                            <option value="24h">Last 24 Hours</option>
-                            <option value="7d">Last 7 Days</option>
-                            <option value="30d">Last 30 Days</option>
+                        <label htmlFor="log-date">Tarih Aralığı</label>
+                        <select
+                            id="log-date"
+                            value={filters.datePeriod}
+                            onChange={(e) => handleFilterChange('datePeriod', e.target.value)}
+                        >
+                            <option value="all">Tüm Zamanlar</option>
+                            <option value="24h">Son 24 Saat</option>
+                            <option value="7d">Son 7 Gün</option>
+                            <option value="30d">Son 30 Gün</option>
                         </select>
                     </div>
                     <div className="superadmin-logs-field">
-                        <label htmlFor="log-module">System Module</label>
-                        <select id="log-module" defaultValue="all">
-                            <option value="all">All Modules</option>
-                            <option value="field_ops">FIELD_OPS</option>
-                            <option value="auth">AUTH</option>
-                            <option value="database">DATABASE</option>
-                            <option value="sys">SYS</option>
+                        <label htmlFor="log-module">Sistem Modülü</label>
+                        <select
+                            id="log-module"
+                            value={filters.module}
+                            onChange={(e) => handleFilterChange('module', e.target.value)}
+                        >
+                            <option value="all">Tüm Modüller</option>
+                            <option value="field_ops">Saha Operasyonları</option>
+                            <option value="auth">Kimlik Doğrulama</option>
+                            <option value="database">Veritabanı</option>
+                            <option value="sys">Sistem</option>
                         </select>
                     </div>
                     <div className="superadmin-logs-field">
-                        <label htmlFor="log-severity">Severity Level</label>
-                        <select id="log-severity" defaultValue="all">
-                            <option value="all">All Levels</option>
-                            <option value="critical">CRITICAL</option>
-                            <option value="error">ERROR</option>
-                            <option value="warn">WARN</option>
-                            <option value="info">INFO</option>
+                        <label htmlFor="log-severity">Önem Düzeyi</label>
+                        <select
+                            id="log-severity"
+                            value={filters.severity}
+                            onChange={(e) => handleFilterChange('severity', e.target.value)}
+                        >
+                            <option value="all">Tüm Seviyeler</option>
+                            <option value="critical">Kritik</option>
+                            <option value="error">Hata</option>
+                            <option value="warn">Uyarı</option>
+                            <option value="info">Bilgi</option>
                         </select>
                     </div>
                     <div className="superadmin-logs-field superadmin-logs-field--search">
-                        <label htmlFor="log-keyword">Keyword Search</label>
+                        <label htmlFor="log-keyword">Anahtar Kelime</label>
                         <div className="superadmin-logs-search">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                                 <circle cx="11" cy="11" r="8" />
                                 <path d="m21 21-4.3-4.3" />
                             </svg>
-                            <input id="log-keyword" type="text" placeholder="Search description..." />
+                            <input
+                                id="log-keyword"
+                                type="text"
+                                placeholder="Açıklama ara..."
+                                value={filters.keyword}
+                                onChange={(e) => handleFilterChange('keyword', e.target.value)}
+                            />
                         </div>
                     </div>
                 </div>
-                <div className="superadmin-logs-active-filters">
-                    <div className="superadmin-logs-chips">
-                        {ACTIVE_FILTERS.map((chip) => (
-                            <span key={chip.id} className="superadmin-logs-chip">
-                                {chip.label}
-                                <button type="button" aria-label={`Remove ${chip.label}`}>×</button>
-                            </span>
-                        ))}
+                {activeFilterChips.length > 0 && (
+                    <div className="superadmin-logs-active-filters">
+                        <div className="superadmin-logs-chips">
+                            {activeFilterChips.map((chip) => (
+                                <span key={chip.id} className="superadmin-logs-chip">
+                                    {chip.label}
+                                    <button
+                                        type="button"
+                                        aria-label={`${chip.label} filtresini kaldır`}
+                                        onClick={() => handleRemoveChip(chip.id)}
+                                    >
+                                        ×
+                                    </button>
+                                </span>
+                            ))}
+                        </div>
+                        <button type="button" className="superadmin-logs-clear" onClick={handleClearFilters}>
+                            Filtreleri Temizle
+                        </button>
                     </div>
-                    <button type="button" className="superadmin-logs-clear">Clear all filters</button>
-                </div>
+                )}
             </div>
+
+            {error && <p className="superadmin-logs-error">{error}</p>}
 
             <div className="superadmin-logs-table-card">
                 <div className="superadmin-logs-table-wrap">
-                    <table className="superadmin-logs-table">
-                        <thead>
-                            <tr>
-                                <th>TIMESTAMP</th>
-                                <th>MODULE</th>
-                                <th>LEVEL</th>
-                                <th>ENTITY ID</th>
-                                <th>ACTION DESCRIPTION</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {LOG_ENTRIES.map((log) => (
-                                <tr key={log.timestamp + log.entityId} className={log.critical ? 'critical-row' : ''}>
-                                    <td className="mono">{log.timestamp}</td>
-                                    <td><span className="superadmin-logs-module">{log.module}</span></td>
-                                    <td>
-                                        <span className={`superadmin-logs-level ${log.level.toLowerCase()}`}>
-                                            {log.level}
-                                        </span>
-                                    </td>
-                                    <td className="mono">{log.entityId}</td>
-                                    <td className="superadmin-logs-desc">
-                                        {log.critical && <span className="superadmin-logs-warn-icon" aria-hidden="true">⚠</span>}
-                                        {log.description}
-                                    </td>
+                    {loading ? (
+                        <div className="superadmin-logs-empty">Loglar yükleniyor...</div>
+                    ) : logs.length === 0 ? (
+                        <div className="superadmin-logs-empty">Filtreye uygun log kaydı bulunamadı.</div>
+                    ) : (
+                        <table className="superadmin-logs-table">
+                            <thead>
+                                <tr>
+                                    <th>ZAMAN</th>
+                                    <th>MODÜL</th>
+                                    <th>SEVİYE</th>
+                                    <th>KAYIT ID</th>
+                                    <th>AÇIKLAMA</th>
                                 </tr>
-                            ))}
-                        </tbody>
-                    </table>
+                            </thead>
+                            <tbody>
+                                {logs.map((log) => {
+                                    const moduleKey = detectModule(log.message);
+                                    const levelClass = LEVEL_CSS[log.level] || 'info';
+
+                                    return (
+                                        <tr
+                                            key={log.id}
+                                            className={log.level === 'error' ? 'critical-row' : ''}
+                                        >
+                                            <td className="mono">{formatTimestamp(log.createdAt)}</td>
+                                            <td>
+                                                <span className="superadmin-logs-module">
+                                                    {MODULE_LABELS[moduleKey]}
+                                                </span>
+                                            </td>
+                                            <td>
+                                                <span className={`superadmin-logs-level ${levelClass}`}>
+                                                    {LEVEL_LABELS[log.level] || log.level}
+                                                </span>
+                                            </td>
+                                            <td className="mono">{getEntityId(log)}</td>
+                                            <td className="superadmin-logs-desc">
+                                                {log.level === 'error' && (
+                                                    <span className="superadmin-logs-warn-icon" aria-hidden="true">⚠</span>
+                                                )}
+                                                {log.message}
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
+                    )}
                 </div>
                 <div className="superadmin-logs-footer">
-                    <span>Showing <strong>50</strong> of <strong>1,249</strong> logs</span>
-                    <div className="superadmin-logs-pagination">
-                        <button type="button" className="superadmin-logs-page" aria-label="Önceki">‹</button>
-                        <button type="button" className="superadmin-logs-page active">1</button>
-                        <button type="button" className="superadmin-logs-page">2</button>
-                        <button type="button" className="superadmin-logs-page">3</button>
-                        <span className="superadmin-logs-ellipsis">…</span>
-                        <button type="button" className="superadmin-logs-page">25</button>
-                        <button type="button" className="superadmin-logs-page" aria-label="Sonraki">›</button>
-                    </div>
+                    <span>
+                        <strong>{logs.length}</strong> log gösteriliyor
+                    </span>
                 </div>
             </div>
 
             <div className="superadmin-logs-summary">
-                {SUMMARY_CARDS.map((card) => (
+                {summaryCards.map((card) => (
                     <div key={card.id} className={`superadmin-logs-summary-card ${card.variant || ''}`}>
                         <div className={`superadmin-logs-summary-icon superadmin-logs-summary-icon--${card.icon}`}>
                             {card.icon === 'chart' && (
@@ -239,7 +417,7 @@ export default function SuperAdminLogs() {
                         </div>
                     </div>
                 ))}
-                <button type="button" className="superadmin-logs-export" aria-label="Export logs">
+                <button type="button" className="superadmin-logs-export" aria-label="Logları dışa aktar">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                         <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
                         <polyline points="7 10 12 15 17 10" />

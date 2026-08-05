@@ -5,6 +5,8 @@
     flex-direction: column;
     gap: 30px;
     width: 100%;
+    overflow: visible;
+    padding-bottom: 40px;
 }
 
 .report-card-box {
@@ -84,6 +86,129 @@
     background: #f8fafc;
 }
 
+.upload-dropzone--filled {
+    padding: 12px;
+}
+
+.upload-preview {
+    max-width: 100%;
+    max-height: 220px;
+    object-fit: contain;
+    border-radius: 8px;
+}
+
+.field-error {
+    margin: -16px 0 16px;
+    color: #dc2626;
+    font-size: 12px;
+}
+
+.error-msg {
+    margin-top: 15px;
+    color: #dc2626;
+    background: #fef2f2;
+    padding: 10px;
+    border-radius: 6px;
+    text-align: center;
+    font-size: 13px;
+}
+
+.map-input--standalone {
+    border-radius: 8px;
+    background: #f8fafc;
+}
+
+.map-select-btn {
+    width: 100%;
+    margin-top: 8px;
+    padding: 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 0 0 8px 8px;
+    background: white;
+    color: #1e3a8a;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+    text-align: left;
+}
+
+.map-select-btn:hover {
+    background: #f8fafc;
+}
+
+.map-coordinates--placeholder {
+    color: #64748b;
+}
+
+.confirm-modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.55);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1100;
+    padding: 20px;
+}
+
+.confirm-modal {
+    background: white;
+    border-radius: 14px;
+    padding: 28px;
+    width: min(100%, 420px);
+    box-shadow: 0 20px 40px rgba(15, 23, 42, 0.2);
+}
+
+.confirm-modal h3 {
+    margin: 0 0 10px;
+    color: #0f172a;
+    font-size: 20px;
+}
+
+.confirm-modal p {
+    margin: 0 0 22px;
+    color: #64748b;
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+.confirm-modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+}
+
+.confirm-btn {
+    border: none;
+    border-radius: 8px;
+    padding: 10px 18px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+}
+
+.confirm-btn--ghost {
+    background: #f1f5f9;
+    color: #475569;
+}
+
+.confirm-btn--primary {
+    background: #1e3a8a;
+    color: white;
+}
+
+.confirm-btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.submit-report-btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
 .upload-icon {
     margin-bottom: 8px;
     color: #94a3b8;
@@ -114,6 +239,43 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 20px;
+    overflow: visible;
+}
+
+.form-group--category {
+    position: relative;
+    z-index: 30;
+    overflow: visible;
+}
+
+.section-label--static {
+    pointer-events: none;
+}
+
+.address-fields-grid {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 16px;
+    margin-top: 20px;
+}
+
+.address-fields-grid .form-group--address-wide {
+    grid-column: span 4;
+}
+
+.address-fields-grid .form-group:not(.form-group--address-wide) {
+    grid-column: span 2;
+}
+
+.address-loading-hint {
+    margin: 10px 0 0;
+    font-size: 13px;
+    color: #1e3a8a;
+    font-weight: 600;
+}
+
+.report-card-box {
+    overflow: visible;
 }
 
 .form-group {
@@ -288,6 +450,15 @@
 
     .form-grid-row {
         grid-template-columns: 1fr;
+    }
+
+    .address-fields-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .address-fields-grid .form-group--address-wide,
+    .address-fields-grid .form-group:not(.form-group--address-wide) {
+        grid-column: span 1;
     }
 
     .info-cards-grid {

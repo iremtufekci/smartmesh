@@ -1,41 +1,153 @@
-import { useState } from 'react';
-import logoImage from '../../assets/logo.png';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import API from '../../services/api';
+import { usePortalIdentity } from '../../context/PortalIdentityContext';
 import './SuperAdminSettings.css';
 
-const ACTIVITY_LOGS = [
-    {
-        id: 1,
-        timestamp: '2024-05-20 14:22:01',
-        userId: 'ADMIN_094',
-        action: 'Update API Policy',
-        module: 'Security Gateway',
-        status: 'SUCCESS',
-    },
-    {
-        id: 2,
-        timestamp: '2024-05-20 13:45:12',
-        userId: 'SYSTEM_AUTO',
-        action: 'Backup Initiated',
-        module: 'Data Core',
-        status: 'IN_PROGRESS',
-    },
-    {
-        id: 3,
-        timestamp: '2024-05-20 12:10:44',
-        userId: 'ROOT_SVC',
-        action: 'Node Resync',
-        module: 'Infrastructure Mesh',
-        status: 'WARN',
-    },
-];
+export default function SuperAdminSettings() {    const {
+        logoSrc,
+        appTitle: globalAppTitle,
+        themeColors: globalThemeColors,
+        refreshPortalIdentity,
+        setPortalIdentity,
+    } = usePortalIdentity();
+    const logoInputRef = useRef(null);
 
-export default function SuperAdminSettings() {
     const [syncInterval, setSyncInterval] = useState(5);
     const [latencyThreshold, setLatencyThreshold] = useState('150');
     const [loadBalancing, setLoadBalancing] = useState('round-robin');
-    const [mfaRequired, setMfaRequired] = useState(true);
-    const [sessionTimeout, setSessionTimeout] = useState('15');
+    const [dbOptimizationMode, setDbOptimizationMode] = useState('automatic');
+    const [clusterHealth, setClusterHealth] = useState({
+        mainHubStatus: 'active',
+        mainHubLabel: 'AKTİF',
+        dbOptimizationLabel: 'OTOMATİK',
+    });
+    const [architectureLoading, setArchitectureLoading] = useState(true);
+    const [architectureError, setArchitectureError] = useState('');
+    const [saveLoading, setSaveLoading] = useState(false);
+    const [saveMessage, setSaveMessage] = useState('');
+    const [saveError, setSaveError] = useState('');
+
     const [appTitle, setAppTitle] = useState('SmartMesh Municipal Infrast');
+    const [themeColors, setThemeColors] = useState(['#1e3a8a', '#2563eb', '#0f172a']);
+    const [logoUploadLoading, setLogoUploadLoading] = useState(false);
+    const [logoUploadError, setLogoUploadError] = useState('');
+
+    useEffect(() => {
+        setAppTitle(globalAppTitle);
+        setThemeColors(globalThemeColors);
+    }, [globalAppTitle, globalThemeColors]);
+
+    const fetchArchitectureSettings = useCallback(async () => {
+        setArchitectureLoading(true);
+        setArchitectureError('');
+
+        try {
+            const response = await API.get('/system/settings/architecture');
+            const { settings, clusterHealth: health } = response.data;
+
+            setSyncInterval(settings.syncIntervalSeconds);
+            setLatencyThreshold(String(settings.latencyThresholdMs));
+            setLoadBalancing(settings.loadBalancingStrategy);
+            setDbOptimizationMode(settings.dbOptimizationMode);
+            setClusterHealth(health);
+        } catch (err) {
+            console.error('Mimari ayarlar yüklenemedi:', err);
+            setArchitectureError('Sistem mimarisi ayarları yüklenirken bir hata oluştu.');
+        } finally {
+            setArchitectureLoading(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        fetchArchitectureSettings();
+    }, [fetchArchitectureSettings]);
+
+    const handleSaveSettings = async () => {
+        setSaveLoading(true);
+        setSaveMessage('');
+        setSaveError('');
+
+        try {
+            const [architectureResponse, portalResponse] = await Promise.all([
+                API.patch('/system/settings/architecture', {
+                    syncIntervalSeconds: syncInterval,
+                    latencyThresholdMs: Number(latencyThreshold),
+                    loadBalancingStrategy: loadBalancing,
+                    dbOptimizationMode,
+                }),
+                API.patch('/system/settings/portal', {
+                    appTitle,
+                    themeColors,
+                }),
+            ]);
+
+            const { settings, clusterHealth: health } = architectureResponse.data;
+
+            setSyncInterval(settings.syncIntervalSeconds);
+            setLatencyThreshold(String(settings.latencyThresholdMs));
+            setLoadBalancing(settings.loadBalancingStrategy);
+            setDbOptimizationMode(settings.dbOptimizationMode);
+            setClusterHealth(health);
+
+            setAppTitle(portalResponse.data.appTitle);
+            setThemeColors(portalResponse.data.themeColors);
+            setPortalIdentity({
+                appTitle: portalResponse.data.appTitle,
+                themeColors: portalResponse.data.themeColors,
+                logoUrl: portalResponse.data.logoUrl,
+            });
+
+            setSaveMessage('Tüm ayarlar kaydedildi.');
+        } catch (err) {
+            setSaveError(err.response?.data?.error || 'Ayarlar kaydedilirken bir hata oluştu.');
+        } finally {
+            setSaveLoading(false);
+        }
+    };
+
+    const handleLogoSelect = async (event) => {
+        const file = event.target.files?.[0];
+        if (!file) return;
+
+        setLogoUploadLoading(true);
+        setLogoUploadError('');
+        setSaveMessage('');
+
+        try {
+            const formData = new FormData();
+            formData.append('logo', file);
+
+            const response = await API.post('/system/settings/portal/logo', formData, {
+                headers: { 'Content-Type': 'multipart/form-data' },
+            });
+
+            setPortalIdentity({
+                logoUrl: response.data.logoUrl,
+                appTitle: response.data.appTitle,
+                themeColors: response.data.themeColors,
+            });
+            await refreshPortalIdentity();
+            setSaveMessage(response.data.mesaj || 'Logo güncellendi.');
+        } catch (err) {
+            setLogoUploadError(err.response?.data?.error || 'Logo yüklenirken bir hata oluştu.');
+        } finally {
+            setLogoUploadLoading(false);
+            event.target.value = '';
+        }
+    };
+
+    const handleThemeColorChange = (index, color) => {
+        setThemeColors((current) =>
+            current.map((value, itemIndex) => (itemIndex === index ? color : value))
+        );
+    };
+
+    const mainHubStatusClass =
+        clusterHealth.mainHubStatus === 'active'
+            ? 'superadmin-settings-status--active'
+            : clusterHealth.mainHubStatus === 'degraded'
+              ? 'superadmin-settings-status--degraded'
+              : 'superadmin-settings-status--offline';
 
     return (
         <div className="superadmin-settings">
@@ -44,7 +156,12 @@ export default function SuperAdminSettings() {
                     <h1>Süper Admin Ayarları</h1>
                     <p>Altyapı genelinde yüksek seviyeli konfigürasyon merkezi.</p>
                 </div>
-                <button type="button" className="superadmin-settings-save">
+                <button
+                    type="button"
+                    className="superadmin-settings-save"
+                    onClick={handleSaveSettings}
+                    disabled={saveLoading || architectureLoading}
+                >
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                         <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
                         <polyline points="17 21 17 13 7 13 7 21" />
@@ -54,7 +171,10 @@ export default function SuperAdminSettings() {
                 </button>
             </div>
 
-            <div className="superadmin-settings-top-grid">
+            {saveMessage && <p className="superadmin-settings-feedback superadmin-settings-feedback--success">{saveMessage}</p>}
+            {saveError && <p className="superadmin-settings-feedback superadmin-settings-feedback--error">{saveError}</p>}
+
+            <div className="superadmin-settings-top-grid superadmin-settings-top-grid--single">
                 <section className="superadmin-settings-card superadmin-settings-card--wide">
                     <div className="superadmin-settings-card-head">
                         <div>
@@ -65,6 +185,10 @@ export default function SuperAdminSettings() {
                         </div>
                         <span className="superadmin-settings-ref">REF_ID: SM-ARCH-001</span>
                     </div>
+
+                    {architectureError && (
+                        <p className="superadmin-settings-feedback superadmin-settings-feedback--error">{architectureError}</p>
+                    )}
 
                     <div className="superadmin-settings-arch-grid">
                         <div className="superadmin-settings-fields">
@@ -77,6 +201,7 @@ export default function SuperAdminSettings() {
                                         max="30"
                                         value={syncInterval}
                                         onChange={(e) => setSyncInterval(Number(e.target.value))}
+                                        disabled={architectureLoading || saveLoading}
                                     />
                                     <span className="superadmin-settings-value-pill">{syncInterval}sn</span>
                                 </div>
@@ -86,9 +211,12 @@ export default function SuperAdminSettings() {
                                 <span>Latency Threshold (Gecikme Eşiği)</span>
                                 <div className="superadmin-settings-input-suffix">
                                     <input
-                                        type="text"
+                                        type="number"
+                                        min="50"
+                                        max="5000"
                                         value={latencyThreshold}
                                         onChange={(e) => setLatencyThreshold(e.target.value)}
+                                        disabled={architectureLoading || saveLoading}
                                     />
                                     <em>ms</em>
                                 </div>
@@ -96,108 +224,48 @@ export default function SuperAdminSettings() {
                         </div>
 
                         <div className="superadmin-settings-cluster">
-                            <strong>Cluster Health Monitoring</strong>
-                            <div className="superadmin-settings-cluster-row">
-                                <span>Main Hub Cluster</span>
-                                <span className="superadmin-settings-status superadmin-settings-status--active">
-                                    <i aria-hidden="true" /> AKTİF
-                                </span>
-                            </div>
-                            <div className="superadmin-settings-cluster-row">
-                                <span>Database Optimization</span>
-                                <span className="superadmin-settings-status superadmin-settings-status--auto">
-                                    OTOMATİK
-                                </span>
-                            </div>
-                            <label className="superadmin-settings-cluster-row superadmin-settings-cluster-row--select">
-                                <span>Load Balancing Strategy</span>
-                                <select
-                                    value={loadBalancing}
-                                    onChange={(e) => setLoadBalancing(e.target.value)}
-                                >
-                                    <option value="round-robin">Round Robin</option>
-                                    <option value="least-connections">Least Connections</option>
-                                    <option value="ip-hash">IP Hash</option>
-                                </select>
-                            </label>
-                        </div>
-                    </div>
-                </section>
-
-                <section className="superadmin-settings-card superadmin-settings-card--security">
-                    <h2>Güvenlik ve Erişim Protokolleri</h2>
-
-                    <div className="superadmin-settings-toggle-row">
-                        <div>
-                            <strong>MFA Zorunluluğu</strong>
-                            <p>Tüm personel hesapları için aktif</p>
-                        </div>
-                        <button
-                            type="button"
-                            className={`superadmin-settings-toggle ${mfaRequired ? 'on' : ''}`}
-                            onClick={() => setMfaRequired((v) => !v)}
-                            aria-pressed={mfaRequired}
-                            aria-label="MFA zorunluluğu"
-                        >
-                            <span className="superadmin-settings-toggle-knob" />
-                        </button>
-                    </div>
-
-                    <label className="superadmin-settings-field superadmin-settings-field--inline">
-                        <span>Oturum Zaman Aşımı</span>
-                        <select
-                            value={sessionTimeout}
-                            onChange={(e) => setSessionTimeout(e.target.value)}
-                        >
-                            <option value="15">15 Dakika</option>
-                            <option value="30">30 Dakika</option>
-                            <option value="60">60 Dakika</option>
-                        </select>
-                    </label>
-
-                    <div className="superadmin-settings-alert">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
-                            <line x1="12" y1="9" x2="12" y2="13" />
-                            <line x1="12" y1="17" x2="12.01" y2="17" />
-                        </svg>
-                        <div>
-                            <strong>KRİTİK GÜVENLİK UYARISI</strong>
-                            <p>
-                                API anahtarı döndürme periyodu 90 günü aşmıştır. Municipal Partner
-                                anahtarlarını güncelleyin.
-                            </p>
-                            <button type="button" className="superadmin-settings-alert-link">
-                                ANAHTARLARI YÖNET
-                            </button>
+                            <strong>Küme Sağlık İzleme</strong>
+                            {architectureLoading ? (
+                                <div className="superadmin-settings-cluster-loading">Durum yükleniyor...</div>
+                            ) : (
+                                <>
+                                    <div className="superadmin-settings-cluster-row">
+                                        <span>Main Hub Cluster</span>
+                                        <span className={`superadmin-settings-status ${mainHubStatusClass}`}>
+                                            <i aria-hidden="true" /> {clusterHealth.mainHubLabel}
+                                        </span>
+                                    </div>
+                                    <label className="superadmin-settings-cluster-row superadmin-settings-cluster-row--select">
+                                        <span>Database Optimization</span>
+                                        <select
+                                            value={dbOptimizationMode}
+                                            onChange={(e) => setDbOptimizationMode(e.target.value)}
+                                            disabled={saveLoading}
+                                        >
+                                            <option value="automatic">Otomatik</option>
+                                            <option value="manual">Manuel</option>
+                                        </select>
+                                    </label>
+                                    <label className="superadmin-settings-cluster-row superadmin-settings-cluster-row--select">
+                                        <span>Load Balancing Strategy</span>
+                                        <select
+                                            value={loadBalancing}
+                                            onChange={(e) => setLoadBalancing(e.target.value)}
+                                            disabled={saveLoading}
+                                        >
+                                            <option value="round-robin">Round Robin</option>
+                                            <option value="least-connections">Least Connections</option>
+                                            <option value="ip-hash">IP Hash</option>
+                                        </select>
+                                    </label>
+                                </>
+                            )}
                         </div>
                     </div>
                 </section>
             </div>
 
             <div className="superadmin-settings-mid-grid">
-                <section className="superadmin-settings-card superadmin-settings-card--compact">
-                    <div className="superadmin-settings-card-icon superadmin-settings-card-icon--gear" aria-hidden="true">
-                        ⚙
-                    </div>
-                    <h2>Operasyonel Parametreler</h2>
-                    <label className="superadmin-settings-field">
-                        <span>AI Kategorizasyon Eşiği</span>
-                        <div className="superadmin-settings-threshold">
-                            <span>%85 Güvenlik</span>
-                            <button type="button" aria-label="Eşiği düzenle">✎</button>
-                        </div>
-                    </label>
-                    <div className="superadmin-settings-field">
-                        <span>Acil Durum Tetikleyicileri</span>
-                        <div className="superadmin-settings-tags">
-                            <span>DEPREM</span>
-                            <span>SEL</span>
-                            <span>YANGIN</span>
-                        </div>
-                    </div>
-                </section>
-
                 <section className="superadmin-settings-card superadmin-settings-card--compact">
                     <div className="superadmin-settings-card-icon superadmin-settings-card-icon--doc" aria-hidden="true">
                         📄
@@ -222,11 +290,27 @@ export default function SuperAdminSettings() {
                         🎨
                     </div>
                     <h2>Portal Kimliği</h2>
+                    {logoUploadError && (
+                        <p className="superadmin-settings-feedback superadmin-settings-feedback--error">{logoUploadError}</p>
+                    )}
                     <div className="superadmin-settings-field">
                         <span>Global Logo</span>
                         <div className="superadmin-settings-logo-row">
-                            <img src={logoImage} alt="SmartMesh logo" />
-                            <button type="button">Görseli Değiştir</button>
+                            <img src={logoSrc} alt={`${appTitle} logo`} />
+                            <input
+                                ref={logoInputRef}
+                                type="file"
+                                accept="image/*"
+                                className="superadmin-settings-logo-input"
+                                onChange={handleLogoSelect}
+                            />
+                            <button
+                                type="button"
+                                onClick={() => logoInputRef.current?.click()}
+                                disabled={logoUploadLoading || saveLoading}
+                            >
+                                {logoUploadLoading ? 'Yükleniyor...' : 'Görseli Değiştir'}
+                            </button>
                         </div>
                     </div>
                     <label className="superadmin-settings-field">
@@ -235,69 +319,27 @@ export default function SuperAdminSettings() {
                             type="text"
                             value={appTitle}
                             onChange={(e) => setAppTitle(e.target.value)}
+                            disabled={saveLoading}
                         />
                     </label>
                     <div className="superadmin-settings-field">
                         <span>Departman Temaları</span>
                         <div className="superadmin-settings-swatches">
-                            <span style={{ background: '#1e3a8a' }} aria-hidden="true" />
-                            <span style={{ background: '#2563eb' }} aria-hidden="true" />
-                            <span style={{ background: '#0f172a' }} aria-hidden="true" />
-                            <button type="button" aria-label="Tema ekle">+</button>
+                            {themeColors.map((color, index) => (
+                                <label key={`theme-${index}`} className="superadmin-settings-swatch">
+                                    <input
+                                        type="color"
+                                        value={color}
+                                        onChange={(e) => handleThemeColorChange(index, e.target.value)}
+                                        aria-label={`Tema rengi ${index + 1}`}
+                                    />
+                                    <span style={{ background: color }} aria-hidden="true" />
+                                </label>
+                            ))}
                         </div>
                     </div>
                 </section>
             </div>
-
-            <section className="superadmin-settings-log-card">
-                <div className="superadmin-settings-log-header">
-                    <h2>Sistem Aktivite Günlüğü</h2>
-                    <div className="superadmin-settings-log-actions">
-                        <button type="button">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                                <polyline points="7 10 12 15 17 10" />
-                                <line x1="12" y1="15" x2="12" y2="3" />
-                            </svg>
-                            Rapor Al
-                        </button>
-                        <button type="button">
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                                <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
-                            </svg>
-                            Filtrele
-                        </button>
-                    </div>
-                </div>
-                <div className="superadmin-settings-table-wrap">
-                    <table className="superadmin-settings-table">
-                        <thead>
-                            <tr>
-                                <th>Zaman Damgası</th>
-                                <th>Kullanıcı ID</th>
-                                <th>Eylem</th>
-                                <th>Etkilenen Modül</th>
-                                <th>Durum</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {ACTIVITY_LOGS.map((log) => (
-                                <tr key={log.id}>
-                                    <td className="mono">{log.timestamp}</td>
-                                    <td className="mono">{log.userId}</td>
-                                    <td>{log.action}</td>
-                                    <td>{log.module}</td>
-                                    <td>
-                                        <span className={`superadmin-settings-badge superadmin-settings-badge--${log.status.toLowerCase()}`}>
-                                            {log.status}
-                                        </span>
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
-            </section>
         </div>
     );
 }

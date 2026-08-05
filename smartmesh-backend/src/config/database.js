@@ -1,5 +1,8 @@
 const { Sequelize } = require('sequelize');
 require('dotenv').config();
+const { types } = require('pg');
+
+types.setTypeParser(1714, (val) => val);
 
 const sequelize = new Sequelize(
   process.env.DB_NAME,

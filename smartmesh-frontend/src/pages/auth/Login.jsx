@@ -1,52 +1,66 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom'; // 1. Router yönlendiricisi eklendi
+import { useNavigate } from 'react-router-dom';
+import { usePortalIdentity } from '../../context/PortalIdentityContext';
 import API from '../../services/api';
 import './Login.css';
 
 export default function Login() {
-    const navigate = useNavigate(); // 2. navigate fonksiyonu tanımlandı
+    const navigate = useNavigate();
+    const { logoSrc } = usePortalIdentity();
     const [formData, setFormData] = useState({
         email: '',
         password: ''
     });
     const [message, setMessage] = useState('');
+    const [isSuspendedError, setIsSuspendedError] = useState(false);
 
     const handleChange = (e) => {
         setFormData({ ...formData, [e.target.name]: e.target.value });
+        if (isSuspendedError) {
+            setIsSuspendedError(false);
+            setMessage('');
+        }
     };
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+        setIsSuspendedError(false);
+
         try {
             const response = await API.post('/auth/login', {
-                email: formData.email,
-                password: formData.password
+                email: formData.email.trim().toLowerCase(),
+                password: formData.password,
             });
 
-            setMessage('Giriş başarılı! Yönlendiriliyorsunuz...');
-            localStorage.setItem('token', response.data.token);
-            
-            const userRole = response.data.role || 'citizen';
-            localStorage.setItem('role', userRole);
+            const userRole = response.data.user?.role || 'citizen';
+            const userName = response.data.user?.name || 'Kullanıcı';
 
-            // Gerçek girişte rolüne göre yönlendirme
+            localStorage.setItem('token', response.data.token);
+            localStorage.setItem('role', userRole);
+            localStorage.setItem('userName', userName);
+
+            setMessage('Giriş başarılı! Yönlendiriliyorsunuz...');
+
             setTimeout(() => {
                 redirectByRole(userRole);
-            }, 1000);
-
+            }, 600);
         } catch (error) {
-            setMessage(error.response?.data?.hata || 'Giriş yapılırken bir hata oluştu.');
+            const suspended = error.response?.data?.suspended;
+            const errorText =
+                error.response?.data?.error ||
+                error.response?.data?.hata ||
+                'Giriş yapılırken bir hata oluştu.';
+            setMessage(errorText);
+            setIsSuspendedError(!!suspended);
         }
     };
 
-    // Roller için yönlendirme fonksiyonu (Test butonları da bunu kullanacak)
     const redirectByRole = (role) => {
-        localStorage.setItem('role', role);
-        if (role === 'superadmin') {
+        if (role === 'super_admin') {
             navigate('/superadmin-dashboard');
         } else if (role === 'admin') {
             navigate('/admin-dashboard');
-        } else if (role === 'personnel') {
+        } else if (role === 'worker') {
             navigate('/personnel-dashboard');
         } else {
             navigate('/citizen-dashboard');
@@ -59,20 +73,11 @@ export default function Login() {
             <div className="login-left">
                 <div className="badge-version">V4.2.0-STABLE</div>
                 <div className="left-content">
+                    <div className="login-brand-logo">
+                        <img src={logoSrc} alt="SmartMesh" className="login-brand-logo-image" />
+                    </div>
                     <h1>Milli Altyapı Ağı</h1>
                     <p>Şehrin dijital sinir sistemi. Vatandaşlar, personel ve yöneticiler için entegre altyapı yönetim platformu.</p>
-                </div>
-                
-                <div className="system-status-box">
-                    <div className="status-header">
-                        <span>SİSTEM DURUMU</span>
-                        <span>ID: #INF-9912</span>
-                    </div>
-                    <ul>
-                        <li><span className="dot green"></span> Ağ Katmanı: OPERASYONEL</li>
-                        <li><span className="dot green"></span> Veri Senkronizasyonu: %100</li>
-                        <li><span className="dot green"></span> Güvenlik Protokolü: TLS 1.3</li>
-                    </ul>
                 </div>
             </div>
 
@@ -123,22 +128,14 @@ export default function Login() {
                         </button>
                     </form>
 
-                    {message && <p className={`message ${message.includes('başarılı') ? 'success' : 'error'}`}>{message}</p>}
-
-                    {/* GEÇİCİ ROL TEST BUTONLARI */}
-                    <div className="role-test-container">
-                        <p className="test-title">Hızlı Test Paneli (Geçici Butonlar):</p>
-                        <div className="role-test-buttons">
-                            <button type="button" className="test-btn superadmin" onClick={() => redirectByRole('superadmin')}>Süper Admin</button>
-                            <button type="button" className="test-btn admin" onClick={() => redirectByRole('admin')}>Admin</button>
-                            <button type="button" className="test-btn personnel" onClick={() => redirectByRole('personnel')}>Saha Personeli</button>
-                            <button type="button" className="test-btn citizen" onClick={() => redirectByRole('citizen')}>Vatandaş</button>
-                        </div>
-                    </div>
+                    {message && (
+                        <p className={`message ${message.includes('başarılı') ? 'success' : isSuspendedError ? 'suspended' : 'error'}`}>
+                            {message}
+                        </p>
+                    )}
 
                     <div className="register-redirect">
                         <p>Henüz bir hesabınız yok mu?</p>
-                        {/* 3. window.location yerine navigate kullanıldı */}
                         <button type="button" className="outline-btn" onClick={() => navigate('/register')}>
                             YENİ HESAP OLUŞTUR
                         </button>

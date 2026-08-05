@@ -1,95 +1,104 @@
-body {
+/* Sıfırlama ve Tam Ekran Yapısı */
+* {
+    box-sizing: border-box;
     margin: 0;
-    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-    background-color: #f8f9fa;
+    padding: 0;
+}
+
+html, body, #root {
+    width: 100%;
+    height: 100vh;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    overflow: hidden;
 }
 
 .login-container {
     display: flex;
-    height: 100vh;
     width: 100vw;
-    overflow: hidden;
+    height: 100vh;
+    background-color: #f4f7fb;
 }
 
-/* Sol Alan (Masaüstü için) */
+/* SOL TARAF: Görseldeki Koyu Lacivert Ton ile Eşitlendi */
 .login-left {
     flex: 1;
-    background-color: #0b2545;
+    background: #0f1f38;
     color: white;
     padding: 60px;
     display: flex;
     flex-direction: column;
-    justify-content: space-between;
+    justify-content: center;
+    align-items: center;
     position: relative;
+    box-shadow: 4px 0 15px rgba(0, 0, 0, 0.05);
 }
 
 .badge-version {
-    background: #134074;
+    position: absolute;
+    top: 60px;
+    left: 60px;
+    background: rgba(255, 255, 255, 0.1);
     padding: 6px 12px;
-    border-radius: 20px;
-    font-size: 12px;
-    font-weight: bold;
-    width: fit-content;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: 700;
     letter-spacing: 1px;
+    width: fit-content;
+    color: #94a3b8;
+}
+
+.left-content {
+    text-align: center;
+    max-width: 520px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 36px;
+}
+
+.login-brand-logo {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 168px;
+    height: 168px;
+    flex-shrink: 0;
+    overflow: hidden;
+}
+
+.login-brand-logo-image {
+    width: 100%;
+    height: 100%;
+    display: block;
+    object-fit: contain;
+    object-position: center;
 }
 
 .left-content h1 {
-    font-size: 42px;
-    margin-bottom: 15px;
+    font-size: 38px;
+    margin: 0;
+    padding-top: 4px;
     font-weight: 700;
+    color: #ffffff;
+    line-height: 1.25;
+    width: 100%;
 }
 
 .left-content p {
-    color: #8da9c4;
-    font-size: 16px;
+    font-size: 15px;
+    color: #94a3b8;
     line-height: 1.6;
     max-width: 450px;
-}
-
-.system-status-box {
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    padding: 20px;
-    border-radius: 10px;
-    max-width: 400px;
-}
-
-.status-header {
-    display: flex;
-    justify-content: space-between;
-    font-size: 12px;
-    color: #8da9c4;
-    margin-bottom: 10px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-    padding-bottom: 8px;
-}
-
-.system-status-box ul {
-    list-style: none;
-    padding: 0;
     margin: 0;
-    font-size: 13px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
 }
 
-.dot {
-    height: 8px;
-    width: 8px;
-    background-color: #28a745;
-    border-radius: 50%;
-    display: inline-block;
-    margin-right: 8px;
-}
-
-/* Sağ Alan (Form Alanı) */
+/* SAĞ TARAF: Giriş Formu Alanı */
 .login-right {
     flex: 1;
-    background-color: #ffffff;
+    background: white;
     display: flex;
-    justify-content: center;
     align-items: center;
+    justify-content: center;
     padding: 40px;
     overflow-y: auto;
 }
@@ -100,47 +109,57 @@ body {
 }
 
 .form-wrapper h2 {
-    font-size: 28px;
-    color: #0b2545;
-    margin-bottom: 5px;
+    font-size: 26px;
+    color: #0f172a;
+    margin-bottom: 6px;
+    font-weight: 700;
 }
 
 .sub-text {
-    color: #6c757d;
     font-size: 14px;
-    margin-bottom: 30px;
+    color: #64748b;
+    margin-bottom: 25px;
 }
 
 .input-label {
-    font-size: 11px;
-    font-weight: bold;
-    color: #495057;
-    letter-spacing: 0.5px;
     display: block;
-    margin-bottom: 8px;
+    font-size: 11px;
+    font-weight: 700;
+    color: #64748b;
+    margin-bottom: 6px;
+    letter-spacing: 0.5px;
 }
 
 .input-field {
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
     display: flex;
     align-items: center;
-    background: #f8f9fa;
-    border: 1px solid #ced4da;
-    border-radius: 8px;
-    padding: 0 12px;
-    margin-bottom: 15px;
+    padding: 0 14px;
+    margin-bottom: 18px;
+    transition: all 0.2s;
+}
+
+.input-field:focus-within {
+    border-color: #0f1f38;
+    background: white;
+    box-shadow: 0 0 0 3px rgba(15, 31, 56, 0.1);
+}
+
+.input-field .icon {
+    font-size: 16px;
+    margin-right: 10px;
 }
 
 .input-field input {
     width: 100%;
     border: none;
     background: transparent;
-    padding: 12px 10px;
+    padding: 12px 0;
     font-size: 14px;
+    color: #0f172a;
     outline: none;
-}
-
-.icon {
-    font-size: 16px;
 }
 
 .label-row {
@@ -151,122 +170,133 @@ body {
 
 .forgot-link {
     font-size: 12px;
-    color: #007bff;
+    color: #0f1f38;
     text-decoration: none;
+    font-weight: 600;
+}
+
+.forgot-link:hover {
+    text-decoration: underline;
 }
 
 .remember-row {
-    margin-bottom: 25px;
+    display: flex;
+    align-items: center;
+    margin-bottom: 20px;
     font-size: 13px;
-    color: #495057;
+    color: #475569;
+}
+
+.remember-row input {
+    margin-right: 8px;
+    accent-color: #0f1f38;
 }
 
 .submit-btn {
     width: 100%;
-    background-color: #0b2545;
+    background: #0f1f38;
     color: white;
     border: none;
     padding: 14px;
-    border-radius: 8px;
-    font-weight: bold;
-    cursor: pointer;
+    border-radius: 10px;
+    font-weight: 700;
     font-size: 14px;
-    transition: background 0.3s;
+    cursor: pointer;
+    transition: background 0.2s;
+    letter-spacing: 0.5px;
 }
 
 .submit-btn:hover {
-    background-color: #134074;
-}
-
-.register-redirect {
-    margin-top: 30px;
-    text-align: center;
-    border-top: 1px dashed #dee2e6;
-    padding-top: 20px;
-}
-
-.register-redirect p {
-    font-size: 13px;
-    color: #6c757d;
-    margin-bottom: 10px;
-}
-
-.outline-btn {
-    width: 100%;
-    background: transparent;
-    border: 1px solid #0b2545;
-    color: #0b2545;
-    padding: 12px;
-    border-radius: 8px;
-    font-weight: bold;
-    cursor: pointer;
-    transition: all 0.3s;
-}
-
-.outline-btn:hover {
-    background: #0b2545;
-    color: white;
-}
-
-.footer-links {
-    display: flex;
-    justify-content: center;
-    gap: 10px;
-    margin-top: 30px;
-    font-size: 10px;
-    color: #adb5bd;
-}
-
-.footer-links a {
-    color: #adb5bd;
-    text-decoration: none;
+    background: #1e293b;
 }
 
 .message {
     margin-top: 15px;
-    text-align: center;
+    padding: 10px;
+    border-radius: 8px;
     font-size: 13px;
-    font-weight: bold;
+    text-align: center;
+    font-weight: 500;
 }
 
-.message.success { color: #28a745; }
-.message.error { color: #dc3545; }
-
-
-/* ========================================== */
-/* RESPONSIVE (MOBİL VE TABLET) UYUMLULUK     */
-/* ========================================== */
-
-/* Tabletler İçin (1024px ve altı) */
-@media screen and (max-width: 1024px) {
-    .login-left {
-        padding: 40px;
-    }
-    .left-content h1 {
-        font-size: 32px;
-    }
+.message.success {
+    background: #dcfce7;
+    color: #15803d;
 }
 
-/* Telefonlar İçin (768px ve altı) */
-@media screen and (max-width: 768px) {
+.message.error {
+    background: #fee2e2;
+    color: #b91c1c;
+}
+
+.message.suspended {
+    background: #fff7ed;
+    color: #c2410c;
+    border: 1px solid #fdba74;
+    line-height: 1.5;
+    white-space: pre-wrap;
+}
+
+.register-redirect {
+    margin-top: 20px;
+    text-align: center;
+}
+
+.register-redirect p {
+    font-size: 13px;
+    color: #64748b;
+    margin-bottom: 8px;
+}
+
+.outline-btn {
+    background: transparent;
+    border: 1px solid #cbd5e1;
+    color: #0f1f38;
+    padding: 10px;
+    border-radius: 8px;
+    font-weight: 600;
+    font-size: 13px;
+    width: 100%;
+    cursor: pointer;
+    transition: 0.2s;
+}
+
+.outline-btn:hover {
+    background: #f1f5f9;
+    border-color: #0f1f38;
+}
+
+.footer-links {
+    margin-top: 25px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 10px;
+    font-size: 11px;
+    color: #94a3b8;
+}
+
+.footer-links a {
+    text-decoration: none;
+    color: #64748b;
+    font-weight: 600;
+}
+
+.footer-links a:hover {
+    color: #0f1f38;
+}
+
+@media (max-width: 900px) {
     .login-container {
         flex-direction: column;
+        overflow-y: auto;
         height: auto;
-        min-height: 100vh;
     }
-
-    /* Telefonda sol kurumsal paneli gizliyoruz ki form rahat sığsın */
     .login-left {
-        display: none; 
+        padding: 30px;
+        min-height: 250px;
     }
-
     .login-right {
-        padding: 20px;
-        width: 100%;
-        box-sizing: border-box;
-    }
-
-    .form-wrapper {
-        max-width: 100%;
+        padding: 30px;
     }
 }

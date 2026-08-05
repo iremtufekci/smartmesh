@@ -18,6 +18,14 @@ const Issue = sequelize.define('Issue', {
         type: DataTypes.STRING,
         allowNull: true
     },
+    resolutionPhotoUrl: {
+        type: DataTypes.STRING,
+        allowNull: true
+    },
+    resolutionNotes: {
+        type: DataTypes.TEXT,
+        allowNull: true
+    },
     aiCategory: {
         type: DataTypes.STRING,
         allowNull: true
@@ -31,6 +39,22 @@ const Issue = sequelize.define('Issue', {
         type: DataTypes.ENUM('pending', 'assigned', 'in_progress', 'resolved'),
         defaultValue: 'pending',
         allowNull: false
+    },
+    citizenId: {
+        type: DataTypes.INTEGER,
+        allowNull: true,
+    },
+    assignedWorkerId: {
+        type: DataTypes.INTEGER,
+        allowNull: true,
+    },
+    assignedById: {
+        type: DataTypes.INTEGER,
+        allowNull: true,
+    },
+    categoryId: {
+        type: DataTypes.INTEGER,
+        allowNull: true,
     },
     adressText: {
         type: DataTypes.TEXT,

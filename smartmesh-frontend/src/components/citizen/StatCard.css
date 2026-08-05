@@ -1,0 +1,45 @@
+.stat-card {
+    background: white;
+    padding: 24px;
+    border-radius: 14px;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+    border-left-width: 4px;
+    border-left-style: solid;
+}
+
+.stat-card--default {
+    border-left-color: #1e3a8a;
+}
+
+.stat-card--alert {
+    border-left-color: #ef4444;
+}
+
+.stat-card--progress {
+    border-left-color: #38bdf8;
+}
+
+.stat-card--completed {
+    border-left-color: #1e40af;
+}
+
+.stat-label {
+    font-size: 11px;
+    color: #64748b;
+    font-weight: 700;
+    letter-spacing: 0.8px;
+}
+
+.stat-card h2 {
+    font-size: 32px;
+    margin-top: 10px;
+    color: #0f172a;
+    font-weight: 700;
+}
+
+@media (max-width: 768px) {
+    .stat-card h2 {
+        font-size: 26px;
+    }
+}

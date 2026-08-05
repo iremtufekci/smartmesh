@@ -1,0 +1,265 @@
+.superadmin-system {
+    width: 100%;
+}
+
+.superadmin-system-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 20px;
+    margin-bottom: 28px;
+    flex-wrap: wrap;
+}
+
+.superadmin-system-badge {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 600;
+    color: #1e3a8a;
+    background: #eff6ff;
+    padding: 4px 10px;
+    border-radius: 6px;
+    margin-bottom: 10px;
+    font-family: ui-monospace, monospace;
+}
+
+.superadmin-system-header h1 {
+    font-size: 28px;
+    font-weight: 700;
+    color: #0f172a;
+    margin: 0 0 6px 0;
+}
+
+.superadmin-system-header p {
+    font-size: 14px;
+    color: #64748b;
+    margin: 0;
+}
+
+.superadmin-system-stats {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 20px;
+    margin-bottom: 24px;
+}
+
+.superadmin-system-stat {
+    background: white;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 20px 22px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+    border-top: 4px solid #3b82f6;
+}
+
+.superadmin-system-stat--orange { border-top-color: #f59e0b; }
+.superadmin-system-stat--navy { border-top-color: #1e3a8a; }
+
+.superadmin-system-stat-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+}
+
+.superadmin-system-stat-top span {
+    font-size: 10px;
+    font-weight: 700;
+    color: #64748b;
+    letter-spacing: 0.5px;
+}
+
+.superadmin-system-stat-top em {
+    font-style: normal;
+    font-size: 10px;
+    color: #94a3b8;
+    font-family: ui-monospace, monospace;
+    font-weight: 600;
+}
+
+.superadmin-system-stat h2 {
+    font-size: 32px;
+    font-weight: 700;
+    color: #0f172a;
+    margin: 0 0 4px 0;
+}
+
+.superadmin-system-stat p {
+    font-size: 13px;
+    color: #64748b;
+    margin: 0;
+}
+
+.superadmin-system-progress {
+    height: 6px;
+    background: #e2e8f0;
+    border-radius: 3px;
+    overflow: hidden;
+    margin-top: 10px;
+}
+
+.superadmin-system-progress div {
+    height: 100%;
+    background: linear-gradient(90deg, #3b82f6, #1e3a8a);
+    border-radius: 3px;
+}
+
+.superadmin-system-card {
+    background: white;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 22px 24px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+}
+
+.superadmin-system-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 18px;
+}
+
+.superadmin-system-card-header h3 {
+    font-size: 14px;
+    font-weight: 700;
+    color: #0f172a;
+    margin: 0;
+}
+
+.superadmin-system-link {
+    background: none;
+    border: none;
+    color: #1e3a8a;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    font-family: inherit;
+}
+
+.superadmin-system-table-wrap {
+    overflow-x: auto;
+}
+
+.superadmin-system-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+
+.superadmin-system-table th {
+    text-align: left;
+    font-size: 10px;
+    font-weight: 700;
+    color: #94a3b8;
+    letter-spacing: 0.5px;
+    padding: 12px 14px;
+    border-bottom: 1px solid #f1f5f9;
+}
+
+.superadmin-system-table td {
+    padding: 16px 14px;
+    border-bottom: 1px solid #f8fafc;
+    color: #0f172a;
+    vertical-align: middle;
+}
+
+.superadmin-system-table td.mono {
+    font-family: ui-monospace, monospace;
+    font-size: 12px;
+    font-weight: 600;
+    color: #475569;
+}
+
+.superadmin-system-table td.muted {
+    color: #64748b;
+    font-size: 12px;
+}
+
+.superadmin-system-pill {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-size: 10px;
+    font-weight: 700;
+}
+
+.superadmin-system-pill.online {
+    background: #dcfce7;
+    color: #15803d;
+}
+
+.superadmin-system-pill.degraded {
+    background: #ffedd5;
+    color: #c2410c;
+}
+
+.superadmin-system-pill.offline {
+    background: #fee2e2;
+    color: #b91c1c;
+}
+
+.superadmin-system-empty,
+.superadmin-system-error {
+    padding: 24px;
+    text-align: center;
+    font-size: 14px;
+    color: #64748b;
+}
+
+.superadmin-system-error {
+    color: #dc2626;
+    margin-bottom: 16px;
+}
+
+.superadmin-system-load-bar {
+    height: 4px;
+    background: #e2e8f0;
+    border-radius: 2px;
+    overflow: hidden;
+    width: 80px;
+    display: inline-block;
+    vertical-align: middle;
+    margin-right: 6px;
+}
+
+.superadmin-system-load-bar div {
+    height: 100%;
+    background: linear-gradient(90deg, #3b82f6, #1e3a8a);
+    border-radius: 2px;
+}
+
+.superadmin-system-load-text {
+    font-size: 11px;
+    color: #64748b;
+    font-family: ui-monospace, monospace;
+}
+
+.superadmin-system-icon-btn {
+    background: none;
+    border: none;
+    color: #94a3b8;
+    cursor: pointer;
+    padding: 4px;
+    display: flex;
+}
+
+.superadmin-system-icon-btn svg {
+    width: 18px;
+    height: 18px;
+}
+
+@media (max-width: 1200px) {
+    .superadmin-system-stats {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+@media (max-width: 768px) {
+    .superadmin-system-header {
+        flex-direction: column;
+    }
+
+    .superadmin-system-stats {
+        grid-template-columns: 1fr;
+    }
+}

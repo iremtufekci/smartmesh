@@ -2,10 +2,12 @@
 const multer = require('multer');
 const path = require('path');
 
+const uploadDir = path.join(__dirname, '../uploads');
+
 // Dosyanın nereye ve hangi isimle kaydedileceğini ayarlıyoruz
 const storage = multer.diskStorage({
     destination: (req, file, cb) => {
-        cb(null, 'src/uploads/'); // Dosyaların saklanacağı klasör
+        cb(null, uploadDir);
     },
     filename: (req, file, cb) => {
         // Dosya adı çakışmasın diye başına zaman damgası ekliyoruz
@@ -26,7 +28,7 @@ const fileFilter = (req, file, cb) => {
 const upload = multer({ 
     storage: storage,
     fileFilter: fileFilter,
-    limits: { fileSize: 5 * 1024 * 1024 } // Maksimum 5 MB boyut sınırı
+    limits: { fileSize: 10 * 1024 * 1024 } // Maksimum 10 MB boyut sınırı
 });
 
 module.exports = upload;

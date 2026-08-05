@@ -89,7 +89,7 @@ async function setupPgRouting() {
     await pgroutingService.ensureRoadNetwork();
 }
 
-sequelize.sync({ alter: true })
+sequelize.sync()
     .then(async () => {
         console.log('Veritabanı bağlantısı sağlandı ve tablolar başarıyla oluşturuldu/güncellendi!');
         await seedDefaultCategories();

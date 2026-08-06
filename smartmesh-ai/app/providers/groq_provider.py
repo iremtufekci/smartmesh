@@ -302,6 +302,60 @@ def _category_from_scores(scores: dict[str, int], categories: list[dict]) -> dic
     return _find_category(categories, mapping.get(winner, ""))
 
 
+def _visual_blob(image_analysis: dict | None) -> str:
+    if not image_analysis:
+        return ""
+    return _combined_text(
+        image_analysis.get("sceneSummary"),
+        image_analysis.get("damageType"),
+        " ".join(image_analysis.get("visibleElements") or []),
+        image_analysis.get("suggestedCategory"),
+    )
+
+
+def _has_cleaning_signal(title: str, description: str, image_analysis: dict | None) -> bool:
+    text = _combined_text(title, description)
+    if _has_any(text, CLEANING_KEYWORDS):
+        return True
+    blob = _visual_blob(image_analysis)
+    cleaning_keywords = VISUAL_CATEGORY_RULES[-1][1]  # Temizlik kural seti
+    return bool(blob and _has_any(blob, cleaning_keywords))
+
+
+def _prevent_false_cleaning(
+    working: dict,
+    *,
+    title: str,
+    description: str,
+    categories: list[dict],
+    image_analysis: dict | None,
+) -> dict:
+    """AI her şeyi Temizlik saymasın — somut çöp ipucu yoksa başka kategoriye yönlendir."""
+    category_name = str(working.get("categoryName") or "")
+    if "temizlik" not in category_name.lower():
+        return working
+
+    if _has_cleaning_signal(title, description, image_analysis):
+        return working
+
+    blob = _visual_blob(image_analysis)
+    if blob:
+        for fragment, keywords in VISUAL_CATEGORY_RULES:
+            if fragment == "Temizlik":
+                continue
+            if _has_any(blob, keywords):
+                matched = _find_category(categories, fragment)
+                if matched:
+                    return {**working, "categoryName": matched["name"]}
+
+        scores = _score_visual_only(image_analysis)
+        best = _category_from_scores(scores, categories)
+        if best and "temizlik" not in best["name"].lower():
+            return {**working, "categoryName": best["name"]}
+
+    return {**working, "categoryName": ""}
+
+
 def _refine_category_from_visual(
     parsed: dict,
     *,
@@ -355,11 +409,11 @@ def _analyze_image_with_vision(
             "Fotoğrafta ne görüyorsan onu yaz; metin yokmuş gibi yalnızca görsele odaklan.",
             "Varsayılan 'orta' deme; hasarın ciddiyetini fotoğrafa göre değerlendir.",
             "Kategori ayrımı:",
-            "- Su & Kanalizasyon: boru, tesisat, kanalizasyon, su birikintisi",
+            "- Su & Kanalizasyon: boru, tesisat, kanalizasyon, su birikintisi, kirli/tıkanık boru",
             "- Elektrik: sokak lambası, direk, kablo, trafo",
             "- Yol & Kaldırım: asfalt çukuru, kırık kaldırım, bordür",
             "- Park & Bahçe: ağaç, çim, salıncak, park ekipmanı",
-            "- Temizlik: YALNIZCA çöp konteyneri, poşet/karton yığını",
+            "- Temizlik: YALNIZCA çöp konteyneri veya poşet/karton yığını — kirli boru/çamur Temizlik DEĞİL!",
             "",
             _build_analysis_guide(categories),
             "",
@@ -427,7 +481,8 @@ def _analyze_text_only(
             "",
             "Kurallar:",
             "- Beş kategoriden yalnızca birini seç.",
-            "- Metinde net ipucu yoksa categoryName için en olası kategoriyi seç ama confidence düşük tut.",
+            "- Metinde net ipucu yoksa Temizlik seçme; confidence: low döndür.",
+            "- ASLA varsayılan kategori olarak Temizlik kullanma.",
             "- Öncelik için medium varsayma; rehberdeki high/medium/low örneklerine uy.",
             "",
             _build_analysis_guide(categories),
@@ -611,6 +666,14 @@ def _format_result(
             image_analysis=image_analysis,
         )
 
+    working = _prevent_false_cleaning(
+        working,
+        title=title,
+        description=description,
+        categories=categories,
+        image_analysis=image_analysis,
+    )
+
     matched = _match_category(working.get("categoryName"), categories)
     ai_category = matched["name"] if matched else str(working.get("categoryName") or "").strip() or "Genel"
     ai_priority = _refine_priority(
@@ -654,17 +717,19 @@ def analyze_issue_with_groq(
 
     client = Groq(api_key=config.GROQ_API_KEY)
     has_image = bool(image_base64)
+    clear_text = _text_has_clear_signal(title, description)
 
-    # Adım 1: Her zaman önce metin analizi
-    text_parsed = _analyze_text_only(
-        client,
-        title=title,
-        description=description,
-        adress_text=adress_text,
-        categories=categories,
-    )
+    text_parsed = None
+    if clear_text or not has_image:
+        text_parsed = _analyze_text_only(
+            client,
+            title=title,
+            description=description,
+            adress_text=adress_text,
+            categories=categories,
+        )
 
-    if text_parsed and _text_has_clear_signal(title, description):
+    if clear_text and text_parsed:
         print("[SmartMesh AI / Groq] Metin analizi yeterli; görsel atlandı.")
         return _format_result(
             text_parsed,
@@ -675,9 +740,8 @@ def analyze_issue_with_groq(
             image_analysis=None,
         )
 
-    # Adım 2: Metin yetersiz — fotoğraf varsa görsel analiz
     if has_image:
-        print("[SmartMesh AI / Groq] Metin yetersiz; görsel analiz başlatılıyor.")
+        print("[SmartMesh AI / Groq] Metin yetersiz veya belirsiz; görsel analiz başlatılıyor.")
         image_analysis = _analyze_image_with_vision(
             client,
             image_base64=image_base64,
@@ -704,8 +768,7 @@ def analyze_issue_with_groq(
 
         print("[SmartMesh AI / Groq] Görsel analiz başarısız.")
 
-    # Adım 3: Görsel yok veya başarısız — metin sonucunu kullan
-    if text_parsed:
+    if text_parsed and clear_text:
         return _format_result(
             text_parsed,
             categories,
@@ -714,6 +777,10 @@ def analyze_issue_with_groq(
             analysis_source="text",
             image_analysis=None,
         )
+
+    if not clear_text:
+        print("[SmartMesh AI / Groq] Anlamsız metin; görsel de yok/başarısız — kategori atanmadı.")
+        return None
 
     print("[SmartMesh AI / Groq] Metin analizi başarısız.")
     return None

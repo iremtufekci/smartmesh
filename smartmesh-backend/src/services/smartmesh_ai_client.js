@@ -23,12 +23,21 @@ function imageMimeType(filePath) {
 }
 
 function readImageFromFile(imageFile) {
-    if (!imageFile?.buffer?.length) return { imageBase64: null, imageMimeType: null };
+    if (imageFile?.buffer?.length) {
+        return {
+            imageBase64: imageFile.buffer.toString('base64'),
+            imageMimeType: imageFile.mimetype || 'image/jpeg',
+        };
+    }
 
-    return {
-        imageBase64: imageFile.buffer.toString('base64'),
-        imageMimeType: imageFile.mimetype || 'image/jpeg',
-    };
+    if (imageFile?.path && fs.existsSync(imageFile.path)) {
+        return {
+            imageBase64: fs.readFileSync(imageFile.path).toString('base64'),
+            imageMimeType: imageMimeType(imageFile.path) || imageFile.mimetype || 'image/jpeg',
+        };
+    }
+
+    return { imageBase64: null, imageMimeType: null };
 }
 
 function readImageBase64(photoUrl) {
@@ -55,8 +64,16 @@ async function analyzeIssue({ title, description, adressText, photoUrl, categori
     const { imageBase64, imageMimeType: mime } = fromDisk;
 
     if (!imageBase64) {
-        console.warn('[SmartMesh AI Client] Görsel AI analizine gönderilemedi:', photoUrl);
+        console.warn('[SmartMesh AI Client] Görsel AI analizine gönderilemedi:', photoUrl || imageFile?.path);
+    } else {
+        console.info('[SmartMesh AI Client] Görsel AI analizine gönderildi, boyut (base64):', imageBase64.length);
     }
+
+    const plainCategories = categories.map((category) => ({
+        id: category.id ?? category.dataValues?.id,
+        name: category.name ?? category.dataValues?.name,
+        description: category.description ?? category.dataValues?.description ?? null,
+    }));
 
     try {
         const response = await fetch(`${SMARTMESH_AI_URL}/api/v1/analyze/issue`, {
@@ -66,7 +83,7 @@ async function analyzeIssue({ title, description, adressText, photoUrl, categori
                 title,
                 description,
                 adressText,
-                categories,
+                categories: plainCategories,
                 imageBase64,
                 imageMimeType: mime,
             }),

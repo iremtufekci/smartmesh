@@ -19,8 +19,68 @@ WATER_KEYWORDS = (
 ELECTRIC_KEYWORDS = (
     "elektrik", "lamba", "direk", "kablo", "aydınlatma", "aydinlatma", "trafo",
 )
-CLEANING_KEYWORDS = ("çöp", "cop", "koku", "konteyner", "temizlik", "pislik")
-PARK_KEYWORDS = ("park", "ağaç", "agac", "bahçe", "bahce", "çim", "cim", "bank")
+CLEANING_KEYWORDS = (
+    "çöp", "cop", "koku", "pislik", "konteyner", "temizlik", "atık", " çöplük",
+    "dağınık", "daginik", "leş", "les",
+)
+PARK_KEYWORDS = (
+    "park", "ağaç", "agac", "bahçe", "bahce", "çim", "cim", "bank", "salıncak",
+    "salincak", "tahterevalli", "ot", "budama", "devrilmiş ağaç", "devilmis agac",
+)
+
+# Görsel analiz metninde aranacak ipuçları (imageInsight / sceneSummary)
+VISUAL_ELECTRIC = (
+    "sokak lambası", "sokak lambasi", "aydınlatma", "aydinlatma", "elektrik direği",
+    "elektrik diregi", "kablo", "trafo", "yanık", "yanik", "kıvılcım", "kivilcim",
+)
+VISUAL_WATER = (
+    "boru", "su birik", "su ak", "patlak", "kaçak", "kacak", "kanalizasyon",
+    "musluk", "menhol", "ati su", "atık su", "sel", "su birikintisi",
+)
+VISUAL_ROAD = (
+    "çukur", "cukur", "asfalt", "kaldırım", "kaldirim", "çatlak", "catlak",
+    "bordür", "bordur", "zemin", "kırık taş", "kirik tas", "yol hasarı",
+)
+VISUAL_CLEANING = (
+    "çöp", "cop", "konteyner", "pislik", "dağınık", "daginik", "poşet", "poset",
+    "karton", "moloz", "hurda",
+)
+VISUAL_PARK = (
+    "ağaç", "agac", "çim", "cim", "park", "salıncak", "salincak", "bank",
+    "budama", "devrilmiş", "devilmis", "bahçe", "bahce", "yeşil alan",
+)
+
+CATEGORY_PROFILES = """
+=== 1. Elektrik ===
+Metin: sokak lambası, aydınlatma, elektrik direği, kablo, trafo, kısa devre, lamba yanmıyor
+Görsel: kırık/sönük lamba, devrilmiş direk, açıkta kablo, yanmış trafo, kopmuş hat
+Örnek olaylar: lamba yanmıyor, direk devrildi, kablo kopuk, aydınlatma arızası
+Öncelik: high= açıkta kablo/can riski; medium= lamba arızası; low= hafif aydınlatma kusuru
+
+=== 2. Su & Kanalizasyon ===
+Metin: boru patlaması, su kaçağı, kanalizasyon tıkanıklığı, akan su, lağım, musluk
+Görsel: patlak/pvc/metal boru, yerde su birikintisi, akan su, menhol, atık su taşması
+Örnek olaylar: boru patladı, sokakta su birikiyor, kanalizasyon kokuyor/ taşıyor
+Öncelik: high= aktif patlama/akan su; medium= yavaş kaçak; low= damlama/küçük sızıntı
+
+=== 3. Yol & Kaldırım ===
+Metin: çukur, asfalt çatlak, kırık kaldırım, bordür kırık, yol çökmesi, kaldırım taşı kalkmış
+Görsel: asfalt çukuru, çatlak zemin, kırık kaldırım taşı, çökmüş bordür, düzensiz zemin
+Örnek olaylar: yolda çukur, kaldırım kırık, asfalt parçalandı
+Öncelik: high= derin/geniş çukur, trafik riski; medium= orta hasar; low= küçük çatlak
+
+=== 4. Temizlik ===
+Metin: çöp birikimi, koku, konteyner taşması, illegal döküm, pislik, moloz
+Görsel: çöp yığını, taşan konteyner, dağınık poşet/karton, sokakta moloz, kirli alan
+Örnek olaylar: çöp toplanmıyor, konteyner dolu taştı, sokakta moloz
+Öncelik: high= büyük yığın/sağlık riski; medium= normal çöp birikimi; low= az miktar
+
+=== 5. Park & Bahçe ===
+Metin: devrilmiş ağaç, kırık salıncak, budama, kurumuş çim, park ekipmanı arızası
+Görsel: devrilmiş/kırık ağaç, kırık bank/salıncak, bakımsız çim, kırık oyun ekipmanı
+Örnek olaylar: ağaç devrildi, park bankı kırık, budama gerekli
+Öncelik: high= devrilmiş ağaç/yol üstünde; medium= ekipman arızası; low= bakım ihtiyacı
+"""
 
 HIGH_PRIORITY_KEYWORDS = (
     "patla", "patlak", "akan", "taşkın", "taskin", "acil", "tehlike", "can güven",
@@ -121,6 +181,79 @@ def _build_category_prompt(categories: list[dict]) -> str:
     return "\n".join(lines)
 
 
+def _build_analysis_guide(categories: list[dict]) -> str:
+    return "\n".join(
+        [
+            CATEGORY_PROFILES.strip(),
+            "",
+            "Veritabanındaki geçerli kategori adları (tam eşleşme kullan):",
+            _build_category_prompt(categories),
+        ]
+    )
+
+
+def _score_category_from_blob(blob: str) -> dict[str, int]:
+    return {
+        "electric": sum(1 for k in ELECTRIC_KEYWORDS + VISUAL_ELECTRIC if k in blob),
+        "water": sum(1 for k in WATER_KEYWORDS + VISUAL_WATER if k in blob),
+        "road": sum(1 for k in ROAD_KEYWORDS + VISUAL_ROAD if k in blob),
+        "cleaning": sum(1 for k in CLEANING_KEYWORDS + VISUAL_CLEANING if k in blob),
+        "park": sum(1 for k in PARK_KEYWORDS + VISUAL_PARK if k in blob),
+    }
+
+
+def _category_from_scores(scores: dict[str, int], categories: list[dict]) -> dict | None:
+    if max(scores.values(), default=0) == 0:
+        return None
+
+    winner = max(scores, key=scores.get)
+    mapping = {
+        "electric": "Elektrik",
+        "water": "Su",
+        "road": "Yol",
+        "cleaning": "Temizlik",
+        "park": "Park",
+    }
+    return _find_category(categories, mapping.get(winner, ""))
+
+
+def _refine_category_from_signals(
+    parsed: dict,
+    *,
+    title: str,
+    description: str,
+    categories: list[dict],
+    image_analysis: dict | None,
+) -> dict:
+    image_text = ""
+    if image_analysis:
+        image_text = _combined_text(
+            image_analysis.get("sceneSummary"),
+            image_analysis.get("damageType"),
+            " ".join(image_analysis.get("visibleElements") or []),
+        )
+
+    blob = _combined_text(
+        title,
+        description,
+        parsed.get("reason"),
+        parsed.get("imageInsight"),
+        parsed.get("textInsight"),
+        image_text,
+    )
+    scores = _score_category_from_blob(blob)
+    best = _category_from_scores(scores, categories)
+
+    refined = {**parsed}
+    if best and max(scores.values()) >= 2:
+        high_confidence_image = (
+            image_analysis and str(image_analysis.get("confidence") or "").lower() == "high"
+        )
+        if _is_weak_text(title, description) or parsed.get("conflict") or high_confidence_image:
+            refined["categoryName"] = best["name"]
+    return refined
+
+
 def _analyze_image_with_vision(
     client: Groq,
     *,
@@ -132,26 +265,31 @@ def _analyze_image_with_vision(
     system_prompt = "\n".join(
         [
             "Sen belediye altyapı fotoğraf analistisin. Fotoğraftaki sorunu Türkçe ve somut tarif et.",
+            "Beş kategori dışına çıkma: Elektrik, Su & Kanalizasyon, Yol & Kaldırım, Temizlik, Park & Bahçe.",
+            "Fotoğrafta ne görüyorsan onu yaz; metin yokmuş gibi yalnızca görsele odaklan.",
             "Varsayılan 'orta' deme; hasarın ciddiyetini fotoğrafa göre değerlendir.",
+            "",
+            _build_analysis_guide(categories),
+            "",
             "Yanıt JSON:",
             "{",
             '  "sceneSummary": "<fotoğrafta ne görüyorsun>",',
-            '  "damageType": "<hasar türü: boru patlaması, çukur, kırık kaldırım vb.>",',
+            '  "damageType": "<hasar türü>",',
             '  "visibleElements": ["<nesne1>", "<nesne2>"],',
-            '  "suggestedCategory": "<aşağıdaki kategorilerden en uygun tam ad>",',
+            '  "suggestedCategory": "<listeden tam kategori adı>",',
             '  "severityHint": "low|medium|high",',
             '  "confidence": "low|medium|high"',
             "}",
-            "",
-            "Kategoriler:",
-            _build_category_prompt(categories),
         ]
     )
 
     user_content = [
         {
             "type": "text",
-            "text": "Bu fotoğraftaki belediye altyapı sorununu analiz et. Su, boru, yol, elektrik, çöp veya park unsuru var mı dikkatle incele.",
+            "text": (
+                "Bu fotoğrafı analiz et. Elektrik, su/boru, yol/kaldırım, çöp/temizlik veya "
+                "park/bahçe unsurlarından hangisi baskın? Görünen hasarı ve ciddiyeti belirt."
+            ),
         },
         {
             "type": "image_url",
@@ -194,28 +332,25 @@ def _decide_with_text_model(
 
     system_prompt = "\n".join(
         [
-            f"Sen {config.NAME}'sın. Vatandaş bildirimini kategorize et ve öncelik belirle.",
+            f"Sen {config.NAME}'sın. Vatandaş bildirimini metin + görsel bulgularla kategorize et.",
             "",
             "Kurallar:",
             "- Metin ile görsel analiz çelişiyorsa görsel analize güven.",
             "- Metin zayıfsa kararı görsel analize dayandır.",
-            "- Öncelik için 'medium' varsayma; hasar ciddiyetine göre high/medium/low seç.",
-            "- high: patlayan/akan su, derin çukur, trafik veya can güvenliği riski",
-            "- medium: standart altyapı arızası, günlük yaşamı etkiler",
-            "- low: küçük, kozmetik, acil olmayan",
+            "- Beş kategoriden yalnızca birini seç; görsel ve metin ipuçlarını birlikte kullan.",
+            "- Öncelik için 'medium' varsayma; aşağıdaki rehberdeki high/medium/low örneklerine uy.",
+            "",
+            _build_analysis_guide(categories),
             "",
             "JSON yanıt:",
             "{",
-            '  "textInsight": "<metin bulgusu>",',
-            '  "imageInsight": "<görsel bulgusu özeti>",',
+            '  "textInsight": "<metinden çıkan bulgu>",',
+            '  "imageInsight": "<görselden çıkan bulgu>",',
             '  "conflict": true/false,',
             '  "categoryName": "<tam kategori adı>",',
             '  "priority": "low|medium|high",',
             '  "reason": "<1-2 cümle gerekçe>"',
             "}",
-            "",
-            "Kategoriler:",
-            _build_category_prompt(categories),
         ]
     )
 
@@ -314,9 +449,19 @@ def _refine_priority(
         return "high"
     if ("yol" in cat or "kaldırım" in cat) and _has_any(blob, ("derin", "büyük", "buyuk", "geniş", "genis", "trafik")):
         return "high"
-    if "elektrik" in cat and _has_any(blob, ("kopuk kablo", "yanık", "kıvılcım", "devrilmiş direk")):
+    if "elektrik" in cat and _has_any(blob, ("kopuk kablo", "açık kablo", "acik kablo", "yanık", "yanik", "kıvılcım", "devrilmiş direk")):
         return "high"
-    if "temizlik" in cat and _has_any(blob, ("dağınık", "daginik", "taşmış", "tasms")):
+    if "temizlik" in cat:
+        if _has_any(blob, ("dağınık", "daginik", "taşmış", "tasmis", "koku", "sağlık", "saglik", "büyük yığın")):
+            return "high"
+        if _has_any(blob, ("az çöp", "hafif", "küçük")):
+            return "low"
+        return "medium"
+    if "park" in cat or "bahçe" in cat:
+        if _has_any(blob, ("devrilmiş ağaç", "devilmis agac", "yol üstünde", "yol ustu", "devrilmiş")):
+            return "high"
+        if _has_any(blob, ("budama", "kurumuş çim", "bakım")):
+            return "low"
         return "medium"
 
     ai_priority = _normalize_priority(parsed.get("priority"))
@@ -365,7 +510,16 @@ def _format_result(
             description=description,
             categories=categories,
         )
-    elif image_analysis and image_analysis.get("suggestedCategory"):
+    else:
+        working = _refine_category_from_signals(
+            working,
+            title=title,
+            description=description,
+            categories=categories,
+            image_analysis=image_analysis,
+        )
+
+    if image_analysis and image_analysis.get("suggestedCategory"):
         matched_image_cat = _match_category(image_analysis.get("suggestedCategory"), categories)
         if matched_image_cat and (_is_weak_text(title, description) or working.get("conflict")):
             working["categoryName"] = matched_image_cat["name"]

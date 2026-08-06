@@ -20,12 +20,13 @@ ELECTRIC_KEYWORDS = (
     "elektrik", "lamba", "direk", "kablo", "aydınlatma", "aydinlatma", "trafo",
 )
 CLEANING_KEYWORDS = (
-    "çöp", "cop", "koku", "pislik", "konteyner", "temizlik", "atık", " çöplük",
-    "dağınık", "daginik", "leş", "les",
+    "çöp", "cop", "koku", "pislik", "konteyner", "temizlik", " çöplük",
+    "dağınık", "daginik", "leş", "les", "çöp yığın", "cop yigin",
 )
 PARK_KEYWORDS = (
     "park", "ağaç", "agac", "bahçe", "bahce", "çim", "cim", "bank", "salıncak",
-    "salincak", "tahterevalli", "ot", "budama", "devrilmiş ağaç", "devilmis agac",
+    "salincak", "tahterevalli", "budama", "devrilmiş ağaç", "devilmis agac",
+    "oyun parkı", "oyun parki", "yeşil alan", "yesil alan",
 )
 
 # Görsel analiz metninde aranacak ipuçları (imageInsight / sceneSummary)
@@ -192,21 +193,54 @@ def _build_analysis_guide(categories: list[dict]) -> str:
     )
 
 
-def _score_category_from_blob(blob: str) -> dict[str, int]:
+def _score_text_only(text: str) -> dict[str, int]:
     return {
-        "electric": sum(1 for k in ELECTRIC_KEYWORDS + VISUAL_ELECTRIC if k in blob),
-        "water": sum(1 for k in WATER_KEYWORDS + VISUAL_WATER if k in blob),
-        "road": sum(1 for k in ROAD_KEYWORDS + VISUAL_ROAD if k in blob),
-        "cleaning": sum(1 for k in CLEANING_KEYWORDS + VISUAL_CLEANING if k in blob),
-        "park": sum(1 for k in PARK_KEYWORDS + VISUAL_PARK if k in blob),
+        "electric": sum(1 for k in ELECTRIC_KEYWORDS if k in text),
+        "water": sum(1 for k in WATER_KEYWORDS if k in text),
+        "road": sum(1 for k in ROAD_KEYWORDS if k in text),
+        "cleaning": sum(1 for k in CLEANING_KEYWORDS if k in text),
+        "park": sum(1 for k in PARK_KEYWORDS if k in text),
     }
+
+
+def _score_visual_only(image_analysis: dict | None) -> dict[str, int]:
+    if not image_analysis:
+        return {"electric": 0, "water": 0, "road": 0, "cleaning": 0, "park": 0}
+
+    blob = _combined_text(
+        image_analysis.get("sceneSummary"),
+        image_analysis.get("damageType"),
+        " ".join(image_analysis.get("visibleElements") or []),
+        image_analysis.get("suggestedCategory"),
+    )
+    return {
+        "electric": sum(1 for k in VISUAL_ELECTRIC if k in blob),
+        "water": sum(1 for k in VISUAL_WATER if k in blob),
+        "road": sum(1 for k in VISUAL_ROAD if k in blob),
+        "cleaning": sum(1 for k in VISUAL_CLEANING if k in blob),
+        "park": sum(1 for k in VISUAL_PARK if k in blob),
+    }
+
+
+def _text_has_clear_signal(title: str, description: str) -> bool:
+    """Metinde kategori için yeterli ipucu var mı?"""
+    text = _combined_text(title, description)
+    scores = _score_text_only(text)
+    if max(scores.values(), default=0) >= 1:
+        return True
+    return not _is_weak_text(title, description)
 
 
 def _category_from_scores(scores: dict[str, int], categories: list[dict]) -> dict | None:
     if max(scores.values(), default=0) == 0:
         return None
 
-    winner = max(scores, key=scores.get)
+    top_score = max(scores.values())
+    winners = [key for key, value in scores.items() if value == top_score]
+    if len(winners) > 1:
+        return None
+
+    winner = winners[0]
     mapping = {
         "electric": "Elektrik",
         "water": "Su",
@@ -217,40 +251,27 @@ def _category_from_scores(scores: dict[str, int], categories: list[dict]) -> dic
     return _find_category(categories, mapping.get(winner, ""))
 
 
-def _refine_category_from_signals(
+def _refine_category_from_visual(
     parsed: dict,
     *,
-    title: str,
-    description: str,
     categories: list[dict],
     image_analysis: dict | None,
 ) -> dict:
-    image_text = ""
-    if image_analysis:
-        image_text = _combined_text(
-            image_analysis.get("sceneSummary"),
-            image_analysis.get("damageType"),
-            " ".join(image_analysis.get("visibleElements") or []),
-        )
+    """Yalnızca görsel sinyallerle kategori düzelt (metin karıştırma)."""
+    if not image_analysis:
+        return parsed
 
-    blob = _combined_text(
-        title,
-        description,
-        parsed.get("reason"),
-        parsed.get("imageInsight"),
-        parsed.get("textInsight"),
-        image_text,
-    )
-    scores = _score_category_from_blob(blob)
+    scores = _score_visual_only(image_analysis)
     best = _category_from_scores(scores, categories)
-
     refined = {**parsed}
-    if best and max(scores.values()) >= 2:
-        high_confidence_image = (
-            image_analysis and str(image_analysis.get("confidence") or "").lower() == "high"
-        )
-        if _is_weak_text(title, description) or parsed.get("conflict") or high_confidence_image:
-            refined["categoryName"] = best["name"]
+
+    if best and max(scores.values()) >= 1:
+        refined["categoryName"] = best["name"]
+    elif image_analysis.get("suggestedCategory"):
+        matched = _match_category(image_analysis.get("suggestedCategory"), categories)
+        if matched:
+            refined["categoryName"] = matched["name"]
+
     return refined
 
 
@@ -317,65 +338,54 @@ def _analyze_image_with_vision(
     return None
 
 
-def _decide_with_text_model(
+def _analyze_text_only(
     client: Groq,
     *,
     title: str,
     description: str,
     adress_text: str,
     categories: list[dict],
-    image_analysis: dict | None,
 ) -> dict | None:
-    """Adım 2: Metin + görsel bulgularını birleştirerek nihai karar ver."""
-    has_image = image_analysis is not None
-    weak_text = _is_weak_text(title, description)
-
+    """Adım 1: Yalnızca başlık ve açıklamayı analiz et."""
     system_prompt = "\n".join(
         [
-            f"Sen {config.NAME}'sın. Vatandaş bildirimini metin + görsel bulgularla kategorize et.",
+            f"Sen {config.NAME}'sın. Vatandaş bildirimini YALNIZCA metne göre kategorize et.",
+            "Fotoğraf veya görsel bilgisi yok; sadece başlık, açıklama ve adresi kullan.",
             "",
             "Kurallar:",
-            "- Metin ile görsel analiz çelişiyorsa görsel analize güven.",
-            "- Metin zayıfsa kararı görsel analize dayandır.",
-            "- Beş kategoriden yalnızca birini seç; görsel ve metin ipuçlarını birlikte kullan.",
-            "- Öncelik için 'medium' varsayma; aşağıdaki rehberdeki high/medium/low örneklerine uy.",
+            "- Beş kategoriden yalnızca birini seç.",
+            "- Metinde net ipucu yoksa categoryName için en olası kategoriyi seç ama confidence düşük tut.",
+            "- Öncelik için medium varsayma; rehberdeki high/medium/low örneklerine uy.",
             "",
             _build_analysis_guide(categories),
             "",
             "JSON yanıt:",
             "{",
             '  "textInsight": "<metinden çıkan bulgu>",',
-            '  "imageInsight": "<görselden çıkan bulgu>",',
-            '  "conflict": true/false,',
             '  "categoryName": "<tam kategori adı>",',
             '  "priority": "low|medium|high",',
+            '  "confidence": "low|medium|high",',
             '  "reason": "<1-2 cümle gerekçe>"',
             "}",
         ]
     )
 
-    image_block = ""
-    if image_analysis:
-        image_block = json.dumps(image_analysis, ensure_ascii=False)
-
-    user_lines = [
-        f"Başlık: {title}",
-        f"Açıklama: {description}",
-        f"Adres: {adress_text}",
-        f"Görsel analiz sonucu: {image_block or 'yok'}",
-    ]
-    if weak_text:
-        user_lines.append("Not: Metin zayıf; görsel analiz birincil kaynak.")
-    if has_image:
-        user_lines.append("Not: Görseldeki hasar türüne göre kategori ve öncelik belirle.")
+    user_content = "\n".join(
+        [
+            f"Başlık: {title}",
+            f"Açıklama: {description}",
+            f"Adres: {adress_text}",
+        ]
+    )
 
     return _call_groq(
         client=client,
         model=TEXT_MODEL,
         system_prompt=system_prompt,
-        user_content="\n".join(user_lines),
-        max_tokens=450,
+        user_content=user_content,
+        max_tokens=400,
     )
+
 
 
 def _refine_text_only_category(parsed: dict, *, title: str, description: str, categories: list[dict]) -> dict:
@@ -477,18 +487,29 @@ def _refine_priority(
     return ai_priority
 
 
-def _compose_reason(parsed: dict, image_analysis: dict | None) -> str:
+def _compose_reason(parsed: dict, image_analysis: dict | None, *, analysis_source: str = "text") -> str:
     reason = str(parsed.get("reason") or "").strip()
+    text_insight = str(parsed.get("textInsight") or "").strip()
     image_insight = str(parsed.get("imageInsight") or "").strip()
+
     if not image_insight and image_analysis:
         image_insight = str(image_analysis.get("sceneSummary") or "").strip()
 
-    if reason and image_insight and parsed.get("conflict"):
-        return f"{reason} Görsel: {image_insight}"
+    if analysis_source == "image":
+        severity = str((image_analysis or {}).get("severityHint") or parsed.get("priority") or "medium")
+        severity_label = {"high": "yüksek", "medium": "orta", "low": "düşük"}.get(severity, "orta")
+        if image_insight:
+            return f"Metin yetersiz; görsel analiz ({severity_label} öncelik): {image_insight}"
+        if reason:
+            return f"Metin yetersiz; görsel analiz ({severity_label} öncelik): {reason}"
+        return f"Görsel analiz tamamlandı ({severity_label} öncelik)."
+
     if reason:
         return reason
+    if text_insight:
+        return f"Metin analizi: {text_insight}"
     if image_insight:
-        return image_insight
+        return f"Görsel: {image_insight}"
     return "AI analizi tamamlandı."
 
 
@@ -498,12 +519,12 @@ def _format_result(
     *,
     title: str,
     description: str,
-    has_image: bool,
+    analysis_source: str,
     image_analysis: dict | None = None,
 ) -> dict:
     working = {**parsed}
 
-    if not has_image:
+    if analysis_source == "text":
         working = _refine_text_only_category(
             working,
             title=title,
@@ -511,18 +532,11 @@ def _format_result(
             categories=categories,
         )
     else:
-        working = _refine_category_from_signals(
+        working = _refine_category_from_visual(
             working,
-            title=title,
-            description=description,
             categories=categories,
             image_analysis=image_analysis,
         )
-
-    if image_analysis and image_analysis.get("suggestedCategory"):
-        matched_image_cat = _match_category(image_analysis.get("suggestedCategory"), categories)
-        if matched_image_cat and (_is_weak_text(title, description) or working.get("conflict")):
-            working["categoryName"] = matched_image_cat["name"]
 
     matched = _match_category(working.get("categoryName"), categories)
     ai_category = matched["name"] if matched else str(working.get("categoryName") or "").strip() or "Genel"
@@ -531,7 +545,7 @@ def _format_result(
         title=title,
         description=description,
         category_name=ai_category,
-        image_analysis=image_analysis,
+        image_analysis=image_analysis if analysis_source == "image" else None,
     )
 
     return {
@@ -541,9 +555,10 @@ def _format_result(
         "priority": ai_priority,
         "priorityLabel": config.PRIORITY_LABELS.get(ai_priority, "Orta"),
         "categoryId": matched["id"] if matched else None,
-        "reason": _compose_reason(working, image_analysis),
+        "reason": _compose_reason(working, image_analysis, analysis_source=analysis_source),
         "aiCategory": ai_category,
         "aiPriority": ai_priority,
+        "analysisSource": analysis_source,
     }
 
 
@@ -567,7 +582,29 @@ def analyze_issue_with_groq(
     client = Groq(api_key=config.GROQ_API_KEY)
     has_image = bool(image_base64)
 
+    # Adım 1: Her zaman önce metin analizi
+    text_parsed = _analyze_text_only(
+        client,
+        title=title,
+        description=description,
+        adress_text=adress_text,
+        categories=categories,
+    )
+
+    if text_parsed and _text_has_clear_signal(title, description):
+        print("[SmartMesh AI / Groq] Metin analizi yeterli; görsel atlandı.")
+        return _format_result(
+            text_parsed,
+            categories,
+            title=title,
+            description=description,
+            analysis_source="text",
+            image_analysis=None,
+        )
+
+    # Adım 2: Metin yetersiz — fotoğraf varsa görsel analiz
     if has_image:
+        print("[SmartMesh AI / Groq] Metin yetersiz; görsel analiz başlatılıyor.")
         image_analysis = _analyze_image_with_vision(
             client,
             image_base64=image_base64,
@@ -575,64 +612,35 @@ def analyze_issue_with_groq(
             categories=categories,
         )
 
-        parsed = _decide_with_text_model(
-            client,
-            title=title,
-            description=description,
-            adress_text=adress_text,
-            categories=categories,
-            image_analysis=image_analysis,
-        )
-
-        if parsed:
-            if image_analysis and not parsed.get("imageInsight"):
-                parsed["imageInsight"] = str(image_analysis.get("sceneSummary") or "")
-            return _format_result(
-                parsed,
-                categories,
-                title=title,
-                description=description,
-                has_image=True,
-                image_analysis=image_analysis,
-            )
-
         if image_analysis:
-            fallback = {
+            visual_parsed = {
                 "categoryName": image_analysis.get("suggestedCategory"),
                 "priority": image_analysis.get("severityHint") or "medium",
-                "imageInsight": image_analysis.get("sceneSummary"),
+                "imageInsight": str(image_analysis.get("sceneSummary") or ""),
                 "reason": str(image_analysis.get("damageType") or image_analysis.get("sceneSummary") or ""),
-                "conflict": False,
-                "textInsight": "",
+                "textInsight": str((text_parsed or {}).get("textInsight") or ""),
             }
             return _format_result(
-                fallback,
+                visual_parsed,
                 categories,
                 title=title,
                 description=description,
-                has_image=True,
+                analysis_source="image",
                 image_analysis=image_analysis,
             )
 
-        print("[SmartMesh AI / Groq] Görsel analiz başarısız; metin analizine geçiliyor.")
+        print("[SmartMesh AI / Groq] Görsel analiz başarısız.")
 
-    parsed = _decide_with_text_model(
-        client,
-        title=title,
-        description=description,
-        adress_text=adress_text,
-        categories=categories,
-        image_analysis=None,
-    )
-    if not parsed:
-        print("[SmartMesh AI / Groq] Metin analizi başarısız.")
-        return None
+    # Adım 3: Görsel yok veya başarısız — metin sonucunu kullan
+    if text_parsed:
+        return _format_result(
+            text_parsed,
+            categories,
+            title=title,
+            description=description,
+            analysis_source="text",
+            image_analysis=None,
+        )
 
-    return _format_result(
-        parsed,
-        categories,
-        title=title,
-        description=description,
-        has_image=False,
-        image_analysis=None,
-    )
+    print("[SmartMesh AI / Groq] Metin analizi başarısız.")
+    return None

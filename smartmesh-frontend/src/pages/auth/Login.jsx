@@ -46,10 +46,11 @@ export default function Login() {
             }, 600);
         } catch (error) {
             const suspended = error.response?.data?.suspended;
-            const errorText =
+            const rawError =
                 error.response?.data?.error ||
                 error.response?.data?.hata ||
                 'Giriş yapılırken bir hata oluştu.';
+            const errorText = typeof rawError === 'string' ? rawError : 'Giriş yapılırken bir hata oluştu.';
             setMessage(errorText);
             setIsSuspendedError(!!suspended);
         }
@@ -129,7 +130,7 @@ export default function Login() {
                     </form>
 
                     {message && (
-                        <p className={`message ${message.includes('başarılı') ? 'success' : isSuspendedError ? 'suspended' : 'error'}`}>
+                        <p className={`message ${String(message).includes('başarılı') ? 'success' : isSuspendedError ? 'suspended' : 'error'}`}>
                             {message}
                         </p>
                     )}

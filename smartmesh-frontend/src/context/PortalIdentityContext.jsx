@@ -1,8 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import axios from 'axios';
 import defaultLogo from '../assets/logo.png';
+import API from '../services/api';
 import { resolveMediaUrl } from '../utils/media';
-
 const PortalIdentityContext = createContext(null);
 
 export function PortalIdentityProvider({ children }) {
@@ -13,7 +12,7 @@ export function PortalIdentityProvider({ children }) {
 
     const refreshPortalIdentity = useCallback(async () => {
         try {
-            const response = await axios.get('http://localhost:3000/api/system/settings/portal');
+            const response = await API.get('/system/settings/portal');
             setLogoUrl(response.data.logoUrl || null);
             setAppTitle(response.data.appTitle || 'SmartMesh');
             setThemeColors(response.data.themeColors || ['#1e3a8a', '#2563eb', '#0f172a']);

@@ -1,4 +1,6 @@
-export const API_ORIGIN = 'http://localhost:3000';
+import { API_ORIGIN } from '../config/api';
+
+export { API_ORIGIN };
 
 export const resolveMediaUrl = (path) => {
     if (!path) return null;

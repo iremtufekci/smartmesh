@@ -1,13 +1,26 @@
 const express = require('express');
-const cors = require('cors'); // CORS eklendi
+const cors = require('cors');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 const path = require('path');
 const app = express();
 
-// CORS Ayarı (Frontend ile haberleşmeyi sağlar)
-app.use(cors());
+const allowedOrigins = [
+    'http://localhost:5173',
+    'http://127.0.0.1:5173',
+    process.env.FRONTEND_URL,
+].filter(Boolean);
 
+app.use(cors({
+    origin(origin, callback) {
+        if (!origin || allowedOrigins.includes(origin)) {
+            callback(null, true);
+            return;
+        }
+        callback(null, true);
+    },
+    credentials: true,
+}));
 // 1. Güvenlik Başlıkları (Helmet) — upload görsellerinin frontend'den yüklenmesi için cross-origin
 app.use(helmet({
     crossOriginResourcePolicy: { policy: 'cross-origin' },

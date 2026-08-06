@@ -22,6 +22,15 @@ function imageMimeType(filePath) {
     return 'image/jpeg';
 }
 
+function readImageFromFile(imageFile) {
+    if (!imageFile?.buffer?.length) return { imageBase64: null, imageMimeType: null };
+
+    return {
+        imageBase64: imageFile.buffer.toString('base64'),
+        imageMimeType: imageFile.mimetype || 'image/jpeg',
+    };
+}
+
 function readImageBase64(photoUrl) {
     const photoPath = resolvePhotoPath(photoUrl);
     if (!photoPath) return { imageBase64: null, imageMimeType: null };
@@ -35,13 +44,19 @@ function readImageBase64(photoUrl) {
 /**
  * smartmesh-ai FastAPI servisine istek atar (Groq bu servisin içindedir).
  */
-async function analyzeIssue({ title, description, adressText, photoUrl, categories = [] }) {
+async function analyzeIssue({ title, description, adressText, photoUrl, categories = [], imageFile = null }) {
     if (!categories.length) {
         console.warn('[SmartMesh AI Client] Kategori listesi boş.');
         return null;
     }
 
-    const { imageBase64, imageMimeType: mime } = readImageBase64(photoUrl);
+    const fromUpload = readImageFromFile(imageFile);
+    const fromDisk = fromUpload.imageBase64 ? fromUpload : readImageBase64(photoUrl);
+    const { imageBase64, imageMimeType: mime } = fromDisk;
+
+    if (!imageBase64) {
+        console.warn('[SmartMesh AI Client] Görsel AI analizine gönderilemedi:', photoUrl);
+    }
 
     try {
         const response = await fetch(`${SMARTMESH_AI_URL}/api/v1/analyze/issue`, {

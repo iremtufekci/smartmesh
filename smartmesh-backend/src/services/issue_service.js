@@ -5,7 +5,7 @@ const smartMeshAi = require('./smartmesh_ai_client');
 
 class IssueService {
     // Yeni arıza kaydı (imageUrl desteğiyle güncellendi)
-    async createIssue(issueData) {
+    async createIssue(issueData, imageFile = null) {
         const { title, description, categoryId, latitude, longitude, citizenId, adressText, photoUrl } = issueData;
 
         if (!latitude || !longitude) {
@@ -34,6 +34,7 @@ class IssueService {
             adressText,
             photoUrl,
             categories,
+            imageFile,
         });
 
         if (aiResult) {

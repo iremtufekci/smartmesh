@@ -37,7 +37,7 @@ exports.createIssue = async (req, res, next) => {
             issueData.categoryId = categoryId;
         }
 
-        const newIssue = await issueService.createIssue(issueData);
+        const newIssue = await issueService.createIssue(issueData, req.file);
 
         const priorityLabels = { low: 'Düşük', medium: 'Orta', high: 'Yüksek' };
 

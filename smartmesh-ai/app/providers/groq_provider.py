@@ -64,8 +64,16 @@ def _build_system_prompt(categories: list[dict]) -> str:
             f"Sen {config.NAME}'sın — SmartMesh belediye altyapı platformunun yapay zeka motorusun.",
             "Vatandaş bildiriminin başlık, açıklama, adres ve varsa fotoğraf bilgisini inceleyerek kategori ve öncelik belirle.",
             "Her bildirimi içeriğine göre ayrı değerlendir; varsayılan olarak Elektrik veya Orta seçme.",
+            "Başlık/açıklama anlamsız veya çok kısaysa kararı öncelikle fotoğrafa göre ver.",
             'Yanıtını yalnızca geçerli JSON olarak ver:',
             '{"categoryName":"<listeden tam kategori adı>","priority":"low|medium|high","reason":"<kısa gerekçe Türkçe>"}',
+            "",
+            "Kategori ipuçları (görsel ve metin birlikte değerlendir):",
+            "- Su & Kanalizasyon: boru patlaması, su kaçağı, kanalizasyon, atık su, musluk, sel, su birikintisi",
+            "- Elektrik: sokak lambası, kablo, trafo, direk, aydınlatma arızası, elektrik direği",
+            "- Yol & Kaldırım: çukur, asfalt kırığı, kaldırım hasarı, yol çökmesi",
+            "- Temizlik: çöp, koku, çöp konteyneri",
+            "- Park & Bahçe: ağaç, çim, park mobilyası, oyun alanı",
             "",
             "Öncelik kriterleri:",
             "- high: can/güvenlik riski, trafik engeli, aktif su/elektrik kaçağı, acil müdahale",
@@ -86,7 +94,12 @@ def _build_user_text(*, title: str, description: str, adress_text: str, has_imag
     ]
     if has_image:
         lines.append(
-            "Not: Vatandaş fotoğraf da yükledi. Görseli göremesen bile başlık ve açıklamadan en uygun kategoriyi seç."
+            "Not: Vatandaş fotoğraf yükledi. Fotoğraftaki boru, su, kanalizasyon, yol hasarı, "
+            "elektrik direği gibi görsel ipuçlarına öncelik ver; metin yetersizse görsele güven."
+        )
+    elif len(f"{title} {description}".strip()) < 12:
+        lines.append(
+            "Not: Metin çok kısa; mümkün olduğunca adres ve bağlamdan en mantıklı kategoriyi seç."
         )
     return "\n".join(lines)
 

@@ -561,7 +561,7 @@ def _analyze_image_with_vision(
             "Sen belediye altyapı fotoğraf analistisin. Fotoğraftaki sorunu Türkçe ve somut tarif et.",
             "Beş kategori dışına çıkma: Elektrik, Su & Kanalizasyon, Yol & Kaldırım, Temizlik, Park & Bahçe.",
             "Fotoğrafta ne görüyorsan onu yaz; metin yokmuş gibi yalnızca görsele odaklan.",
-            "Varsayılan 'orta' deme; hasarın ciddiyetini fotoğrafa göre değerlendir.",
+            "Varsayılan severityHint: medium. high yalnızca aktif tehlike (patlayan boru, derin çukur, açık kablo).",
             "Kategori ayrımı:",
             "- Su & Kanalizasyon: boru, tesisat, kanalizasyon, su birikintisi, kirli/tıkanık boru",
             "- Elektrik: sokak lambası, direk, kablo, trafo",
@@ -760,13 +760,13 @@ def _refine_priority(
     category_name: str,
     image_analysis: dict | None,
 ) -> str:
+    """Kategoriye gore oncelik — varsayilan orta; yuksek/dusuk icin net sinyal gerekir."""
     image_text = ""
     if image_analysis:
         image_text = _combined_text(
             image_analysis.get("sceneSummary"),
             image_analysis.get("damageType"),
             " ".join(image_analysis.get("visibleElements") or []),
-            image_analysis.get("severityHint"),
         )
 
     blob = _combined_text(
@@ -776,54 +776,60 @@ def _refine_priority(
         parsed.get("imageInsight"),
         parsed.get("textInsight"),
         image_text,
-        category_name,
     )
 
-    severity_hint = str((image_analysis or {}).get("severityHint") or "").lower()
-    if severity_hint == "high":
+    cat = category_name.lower()
+
+    # Acil/tehlike ifadeleri (tum kategoriler)
+    if _has_any(blob, HIGH_PRIORITY_KEYWORDS):
         return "high"
+
+    # Kategori bazli YUKSEK — yalnizca aktif/tehlikeli durumlar
+    if "su" in cat or "kanal" in cat:
+        if _has_any(blob, ("patla", "patlak", "akan su", "aktif kaçak", "aktif kacak", "taşkın", "taskin", "sel ", " su akıyor", " su akiyor")):
+            return "high"
+    elif "yol" in cat or "kaldırım" in cat or "kaldirim" in cat:
+        if _has_any(blob, ("derin çukur", "derin cukur", "trafik engeli", "trafik riski", "geniş çukur", "genis cukur")):
+            return "high"
+    elif "elektrik" in cat:
+        if _has_any(blob, ("kopuk kablo", "açık kablo", "acik kablo", "açıkta kablo", "acikta kablo", "kıvılcım", "kivilcim", "yangın", "yangin", "devrilmiş direk", "devilmis direk")):
+            return "high"
+    elif "temizlik" in cat:
+        if _has_any(blob, ("sağlık riski", "saglik riski", "büyük yığın", "buyuk yigin", "zehir", "fare")):
+            return "high"
+    elif "park" in cat or "bahçe" in cat or "bahce" in cat:
+        if _has_any(blob, ("devrilmiş ağaç", "devilmis agac", "yol üstünde", "yol ustu", "yolu kapatt", "yolu kapatt")):
+            return "high"
+
+    # Dusuk sinyaller
+    if _has_any(blob, LOW_PRIORITY_KEYWORDS):
+        return "low"
+    if "temizlik" in cat and _has_any(blob, ("az çöp", "az cop", "hafif", "küçük miktar", "kucuk miktar")):
+        return "low"
+    if ("park" in cat or "bahçe" in cat or "bahce" in cat) and _has_any(blob, ("budama", "kurumuş çim", "kurumus cim", "bakım", "bakim", "estetik")):
+        return "low"
+    if ("su" in cat or "kanal" in cat) and _has_any(blob, ("damlama", "hafif sızınt", "hafif sizint", "küçük sızınt", "kucuk sizint")):
+        return "low"
+    if ("yol" in cat or "kaldırım" in cat) and _has_any(blob, ("küçük çatlak", "kucuk catlak", "hafif çizik", "estetik")):
+        return "low"
+    if "elektrik" in cat and _has_any(blob, ("hafif", "estetik", "sönük", "sonuk")):
+        return "low"
+
+    severity_hint = str((image_analysis or {}).get("severityHint") or "").lower()
     if severity_hint == "low":
         return "low"
 
-    if _has_any(blob, HIGH_PRIORITY_KEYWORDS):
-        return "high"
-    if _has_any(blob, LOW_PRIORITY_KEYWORDS):
-        return "low"
-
-    cat = category_name.lower()
-    if ("su" in cat or "kanal" in cat) and _has_any(blob, ("patla", "patlak", "akan", "kaçak", "akıyor", "birikint", "tıkan", "tikan", "taşkın", "taskin", "çamur", "camur")):
-        return "high"
-    if ("yol" in cat or "kaldırım" in cat) and _has_any(blob, ("derin", "büyük", "buyuk", "geniş", "genis", "trafik")):
-        return "high"
-    if "elektrik" in cat and _has_any(blob, ("kopuk kablo", "açık kablo", "acik kablo", "yanık", "yanik", "kıvılcım", "devrilmiş direk")):
-        return "high"
-    if "temizlik" in cat:
-        if _has_any(blob, ("dağınık", "daginik", "taşmış", "tasmis", "koku", "sağlık", "saglik", "büyük yığın")):
-            return "high"
-        if _has_any(blob, ("az çöp", "hafif", "küçük")):
-            return "low"
-        return "medium"
-    if "park" in cat or "bahçe" in cat:
-        if _has_any(blob, ("devrilmiş ağaç", "devilmis agac", "yol üstünde", "yol ustu", "devrilmiş")):
-            return "high"
-        if _has_any(blob, ("budama", "kurumuş çim", "bakım")):
-            return "low"
-        return "medium"
-
-    ai_priority = _normalize_priority(parsed.get("priority"))
-    if ai_priority != "medium":
-        return ai_priority
-
-    # AI sürekli medium döndürüyorsa kategoriye göre yükselt
-    if ("su" in cat or "kanal" in cat) and _has_any(blob, ("boru", "su", "kanal")):
-        return "high" if _has_any(blob, ("patla", "akan", "kaçak")) else "medium"
-    if "yol" in cat or "kaldırım" in cat:
-        return "medium"
-
-    return ai_priority
+    # AI'nin severityHint=high degerine körü körüne guvenme — varsayilan orta
+    return "medium"
 
 
-def _compose_reason(parsed: dict, image_analysis: dict | None, *, analysis_source: str = "text") -> str:
+def _compose_reason(
+    parsed: dict,
+    image_analysis: dict | None,
+    *,
+    analysis_source: str = "text",
+    ai_priority: str = "medium",
+) -> str:
     reason = str(parsed.get("reason") or "").strip()
     text_insight = str(parsed.get("textInsight") or "").strip()
     image_insight = str(parsed.get("imageInsight") or "").strip()
@@ -832,8 +838,7 @@ def _compose_reason(parsed: dict, image_analysis: dict | None, *, analysis_sourc
         image_insight = str(image_analysis.get("sceneSummary") or "").strip()
 
     if analysis_source == "image":
-        severity = str((image_analysis or {}).get("severityHint") or parsed.get("priority") or "medium")
-        severity_label = {"high": "yüksek", "medium": "orta", "low": "düşük"}.get(severity, "orta")
+        severity_label = {"high": "yüksek", "medium": "orta", "low": "düşük"}.get(ai_priority, "orta")
         if image_insight:
             return f"Metin yetersiz; görsel analiz ({severity_label} öncelik): {image_insight}"
         if reason:
@@ -899,7 +904,7 @@ def _format_result(
         "priority": ai_priority,
         "priorityLabel": config.PRIORITY_LABELS.get(ai_priority, "Orta"),
         "categoryId": matched["id"] if matched else None,
-        "reason": _compose_reason(working, image_analysis, analysis_source=analysis_source),
+        "reason": _compose_reason(working, image_analysis, analysis_source=analysis_source, ai_priority=ai_priority),
         "aiCategory": ai_category,
         "aiPriority": ai_priority,
         "analysisSource": analysis_source,

@@ -6,6 +6,7 @@ from groq import Groq
 from app import config
 
 TEXT_MODEL = config.GROQ_MODEL or "llama-3.3-70b-versatile"
+VISION_MODEL = (config.GROQ_VISION_MODEL or "").strip() or "llama-3.2-90b-vision-preview"
 
 ROAD_KEYWORDS = (
     "yol", "kaldırım", "kaldirim", "asfalt", "çukur", "cukur", "çatlak", "catlak",
@@ -13,13 +14,22 @@ ROAD_KEYWORDS = (
 )
 WATER_KEYWORDS = (
     "boru", "su kaçağı", "su kacagi", "kanalizasyon", "musluk", "atık su", "ati su",
-    "su akıyor", "su akiyor", "foseptik", "su birik",
+    "su akıyor", "su akiyor", "foseptik", "su birik", "patlak boru",
 )
 ELECTRIC_KEYWORDS = (
     "elektrik", "lamba", "direk", "kablo", "aydınlatma", "aydinlatma", "trafo",
 )
 CLEANING_KEYWORDS = ("çöp", "cop", "koku", "konteyner", "temizlik", "pislik")
 PARK_KEYWORDS = ("park", "ağaç", "agac", "bahçe", "bahce", "çim", "cim", "bank")
+
+HIGH_PRIORITY_KEYWORDS = (
+    "patla", "patlak", "akan", "taşkın", "taskin", "acil", "tehlike", "can güven",
+    "trafik engeli", "devril", "çökmüş", "cokmus", "derin çukur", "derin cukur",
+    "aktif kaçak", "su birikintisi", "sel", "elektrik kaçağı",
+)
+LOW_PRIORITY_KEYWORDS = (
+    "hafif", "küçük", "kucuk", "estetik", "leke", "boya", "çizik", "cizik", "minör", "minor",
+)
 
 
 def _normalize_priority(value: str | None) -> str:
@@ -70,14 +80,170 @@ def _is_weak_text(title: str, description: str) -> bool:
     return len(tokens) < 2
 
 
-def _refine_text_only_result(
-    parsed: dict,
+def _parse_json_response(raw_content: str | None) -> dict | None:
+    if not raw_content:
+        return None
+
+    try:
+        return json.loads(raw_content)
+    except json.JSONDecodeError:
+        match = re.search(r"\{[\s\S]*\}", raw_content)
+        if not match:
+            return None
+        try:
+            return json.loads(match.group(0))
+        except json.JSONDecodeError:
+            return None
+
+
+def _call_groq(*, client: Groq, model: str, system_prompt: str, user_content, max_tokens: int = 500) -> dict | None:
+    completion = client.chat.completions.create(
+        model=model,
+        messages=[
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_content},
+        ],
+        temperature=0.1,
+        max_tokens=max_tokens,
+        response_format={"type": "json_object"},
+    )
+
+    return _parse_json_response(completion.choices[0].message.content)
+
+
+def _build_category_prompt(categories: list[dict]) -> str:
+    lines = []
+    for category in categories:
+        line = f"- {category['name']}"
+        if category.get("description"):
+            line += f": {category['description']}"
+        lines.append(line)
+    return "\n".join(lines)
+
+
+def _analyze_image_with_vision(
+    client: Groq,
+    *,
+    image_base64: str,
+    image_mime_type: str,
+    categories: list[dict],
+) -> dict | None:
+    """Adım 1: Yalnızca fotoğrafı detaylı analiz et."""
+    system_prompt = "\n".join(
+        [
+            "Sen belediye altyapı fotoğraf analistisin. Fotoğraftaki sorunu Türkçe ve somut tarif et.",
+            "Varsayılan 'orta' deme; hasarın ciddiyetini fotoğrafa göre değerlendir.",
+            "Yanıt JSON:",
+            "{",
+            '  "sceneSummary": "<fotoğrafta ne görüyorsun>",',
+            '  "damageType": "<hasar türü: boru patlaması, çukur, kırık kaldırım vb.>",',
+            '  "visibleElements": ["<nesne1>", "<nesne2>"],',
+            '  "suggestedCategory": "<aşağıdaki kategorilerden en uygun tam ad>",',
+            '  "severityHint": "low|medium|high",',
+            '  "confidence": "low|medium|high"',
+            "}",
+            "",
+            "Kategoriler:",
+            _build_category_prompt(categories),
+        ]
+    )
+
+    user_content = [
+        {
+            "type": "text",
+            "text": "Bu fotoğraftaki belediye altyapı sorununu analiz et. Su, boru, yol, elektrik, çöp veya park unsuru var mı dikkatle incele.",
+        },
+        {
+            "type": "image_url",
+            "image_url": {
+                "url": f"data:{image_mime_type or 'image/jpeg'};base64,{image_base64}",
+            },
+        },
+    ]
+
+    for model in dict.fromkeys([VISION_MODEL, "llama-3.2-11b-vision-preview"]):
+        try:
+            parsed = _call_groq(
+                client=client,
+                model=model,
+                system_prompt=system_prompt,
+                user_content=user_content,
+                max_tokens=400,
+            )
+            if parsed and parsed.get("sceneSummary"):
+                print(f"[SmartMesh AI / Groq] Görsel analiz başarılı ({model}).")
+                return parsed
+        except Exception as error:
+            print(f"[SmartMesh AI / Groq] Görsel analiz hatası ({model}): {error}")
+
+    return None
+
+
+def _decide_with_text_model(
+    client: Groq,
     *,
     title: str,
     description: str,
+    adress_text: str,
     categories: list[dict],
-) -> dict:
-    """Yalnızca metin analizinde hafif ipucu düzeltmesi."""
+    image_analysis: dict | None,
+) -> dict | None:
+    """Adım 2: Metin + görsel bulgularını birleştirerek nihai karar ver."""
+    has_image = image_analysis is not None
+    weak_text = _is_weak_text(title, description)
+
+    system_prompt = "\n".join(
+        [
+            f"Sen {config.NAME}'sın. Vatandaş bildirimini kategorize et ve öncelik belirle.",
+            "",
+            "Kurallar:",
+            "- Metin ile görsel analiz çelişiyorsa görsel analize güven.",
+            "- Metin zayıfsa kararı görsel analize dayandır.",
+            "- Öncelik için 'medium' varsayma; hasar ciddiyetine göre high/medium/low seç.",
+            "- high: patlayan/akan su, derin çukur, trafik veya can güvenliği riski",
+            "- medium: standart altyapı arızası, günlük yaşamı etkiler",
+            "- low: küçük, kozmetik, acil olmayan",
+            "",
+            "JSON yanıt:",
+            "{",
+            '  "textInsight": "<metin bulgusu>",',
+            '  "imageInsight": "<görsel bulgusu özeti>",',
+            '  "conflict": true/false,',
+            '  "categoryName": "<tam kategori adı>",',
+            '  "priority": "low|medium|high",',
+            '  "reason": "<1-2 cümle gerekçe>"',
+            "}",
+            "",
+            "Kategoriler:",
+            _build_category_prompt(categories),
+        ]
+    )
+
+    image_block = ""
+    if image_analysis:
+        image_block = json.dumps(image_analysis, ensure_ascii=False)
+
+    user_lines = [
+        f"Başlık: {title}",
+        f"Açıklama: {description}",
+        f"Adres: {adress_text}",
+        f"Görsel analiz sonucu: {image_block or 'yok'}",
+    ]
+    if weak_text:
+        user_lines.append("Not: Metin zayıf; görsel analiz birincil kaynak.")
+    if has_image:
+        user_lines.append("Not: Görseldeki hasar türüne göre kategori ve öncelik belirle.")
+
+    return _call_groq(
+        client=client,
+        model=TEXT_MODEL,
+        system_prompt=system_prompt,
+        user_content="\n".join(user_lines),
+        max_tokens=450,
+    )
+
+
+def _refine_text_only_category(parsed: dict, *, title: str, description: str, categories: list[dict]) -> dict:
     text = _combined_text(title, description)
     refined = {**parsed}
 
@@ -105,146 +271,80 @@ def _refine_text_only_result(
     return refined
 
 
-def _build_category_prompt(categories: list[dict]) -> str:
-    lines = []
-    for category in categories:
-        line = f"- {category['name']}"
-        if category.get("description"):
-            line += f": {category['description']}"
-        lines.append(line)
-    return "\n".join(lines)
-
-
-def _parse_json_response(raw_content: str | None) -> dict | None:
-    if not raw_content:
-        return None
-
-    try:
-        return json.loads(raw_content)
-    except json.JSONDecodeError:
-        match = re.search(r"\{[\s\S]*\}", raw_content)
-        if not match:
-            return None
-        try:
-            return json.loads(match.group(0))
-        except json.JSONDecodeError:
-            return None
-
-
-def _build_system_prompt(categories: list[dict], *, has_image: bool) -> str:
-    lines = [
-        f"Sen {config.NAME}'sın — SmartMesh belediye altyapı platformunun yapay zeka motorusun.",
-        "Görev: vatandaş bildirimini doğru kategoriye ve önceliğe ayır.",
-        "",
-        "Analiz kuralları:",
-        "1. Başlık, açıklama ve adres metnini ayrı değerlendir.",
-    ]
-
-    if has_image:
-        lines.extend(
-            [
-                "2. Fotoğrafı ayrı değerlendir; görseldeki nesne/hasar türünü tanımla.",
-                "3. Metin ile fotoğraf çelişiyorsa (vatandaş yanlış yazmış olabilir) nihai kararı FOTOĞRAFA göre ver.",
-                "4. Metin anlamsız, test veya alakasızsa fotoğrafa güven.",
-                "5. Metin ve fotoğraf uyumluysa ikisini birlikte kullan; güveni artır.",
-            ]
-        )
-    else:
-        lines.extend(
-            [
-                "2. Fotoğraf yok; başlık ve açıklamaya göre karar ver.",
-                "3. Metin belirsizse adres bağlamını da dikkate al.",
-            ]
+def _refine_priority(
+    parsed: dict,
+    *,
+    title: str,
+    description: str,
+    category_name: str,
+    image_analysis: dict | None,
+) -> str:
+    image_text = ""
+    if image_analysis:
+        image_text = _combined_text(
+            image_analysis.get("sceneSummary"),
+            image_analysis.get("damageType"),
+            " ".join(image_analysis.get("visibleElements") or []),
+            image_analysis.get("severityHint"),
         )
 
-    lines.extend(
-        [
-            "6. Aşağıdaki listeden yalnızca TEK bir kategori seç (tam adıyla).",
-            "7. Öncelik: high / medium / low — içeriğe göre tutarlı belirle.",
-            "",
-            'Yanıtını yalnızca geçerli JSON olarak ver:',
-            "{",
-            '  "textInsight": "<metinden çıkardığın kısa bulgu>",',
-            '  "imageInsight": "<fotoğraftan çıkardığın kısa bulgu veya fotoğraf yoksa boş string>",',
-            '  "conflict": <metin ve görsel çelişiyorsa true, değilse false>,',
-            '  "categoryName": "<listeden tam kategori adı>",',
-            '  "priority": "low|medium|high",',
-            '  "reason": "<nihai karar gerekçesi Türkçe, 1-2 cümle>"',
-            "}",
-            "",
-            "Kategori ayırma rehberi:",
-            "- Elektrik: sokak lambası, kablo, trafo, direk, aydınlatma arızası",
-            "- Su & Kanalizasyon: boru patlaması, su kaçağı, kanalizasyon, akan su, musluk, atık su",
-            "- Yol & Kaldırım: çukur, çatlak/bozuk asfalt, kırık kaldırım, bordür, zemin çökmesi",
-            "- Temizlik: çöp birikimi, koku, konteyner taşması, pislik",
-            "- Park & Bahçe: ağaç devrilmesi, çim/bahçe bakımı, park ekipmanı arızası",
-            "",
-            "Öncelik rehberi:",
-            "- high: aktif su/boru patlaması, trafiği/can güvenliğini tehdit eden durumlar",
-            "- medium: günlük yaşamı etkileyen standart altyapı arızası",
-            "- low: hafif, kozmetik, acil olmayan küçük sorunlar",
-            "",
-            "Geçerli kategoriler:",
-            _build_category_prompt(categories),
-        ]
+    blob = _combined_text(
+        title,
+        description,
+        parsed.get("reason"),
+        parsed.get("imageInsight"),
+        parsed.get("textInsight"),
+        image_text,
+        category_name,
     )
 
-    return "\n".join(lines)
+    severity_hint = str((image_analysis or {}).get("severityHint") or "").lower()
+    if severity_hint == "high":
+        return "high"
+    if severity_hint == "low":
+        return "low"
+
+    if _has_any(blob, HIGH_PRIORITY_KEYWORDS):
+        return "high"
+    if _has_any(blob, LOW_PRIORITY_KEYWORDS):
+        return "low"
+
+    cat = category_name.lower()
+    if ("su" in cat or "kanal" in cat) and _has_any(blob, ("patla", "patlak", "akan", "kaçak", "akıyor", "birikint")):
+        return "high"
+    if ("yol" in cat or "kaldırım" in cat) and _has_any(blob, ("derin", "büyük", "buyuk", "geniş", "genis", "trafik")):
+        return "high"
+    if "elektrik" in cat and _has_any(blob, ("kopuk kablo", "yanık", "kıvılcım", "devrilmiş direk")):
+        return "high"
+    if "temizlik" in cat and _has_any(blob, ("dağınık", "daginik", "taşmış", "tasms")):
+        return "medium"
+
+    ai_priority = _normalize_priority(parsed.get("priority"))
+    if ai_priority != "medium":
+        return ai_priority
+
+    # AI sürekli medium döndürüyorsa kategoriye göre yükselt
+    if ("su" in cat or "kanal" in cat) and _has_any(blob, ("boru", "su", "kanal")):
+        return "high" if _has_any(blob, ("patla", "akan", "kaçak")) else "medium"
+    if "yol" in cat or "kaldırım" in cat:
+        return "medium"
+
+    return ai_priority
 
 
-def _build_user_text(*, title: str, description: str, adress_text: str, has_image: bool) -> str:
-    weak = _is_weak_text(title, description)
-    lines = [
-        "Aşağıdaki vatandaş bildirimini analiz et.",
-        f"Başlık: {title}",
-        f"Açıklama: {description}",
-        f"Adres: {adress_text}",
-    ]
-
-    if has_image:
-        lines.append(
-            "Ek: Fotoğraf eklendi. Önce metni oku, sonra fotoğrafı incele. "
-            "Metin yanlış veya alakasız olsa bile fotoğraftaki gerçek sorunu sınıflandır."
-        )
-        if weak:
-            lines.append("Uyarı: Metin zayıf veya anlamsız görünüyor; kararı ağırlıklı olarak fotoğrafa dayandır.")
-    elif weak:
-        lines.append("Uyarı: Metin zayıf; adres ve genel bağlamdan en olası kategoriyi seç.")
-
-    return "\n".join(lines)
-
-
-def _call_groq(*, client: Groq, model: str, system_prompt: str, user_content) -> dict | None:
-    completion = client.chat.completions.create(
-        model=model,
-        messages=[
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_content},
-        ],
-        temperature=0.1,
-        max_tokens=450,
-        response_format={"type": "json_object"},
-    )
-
-    raw = completion.choices[0].message.content
-    return _parse_json_response(raw)
-
-
-def _compose_reason(parsed: dict) -> str:
+def _compose_reason(parsed: dict, image_analysis: dict | None) -> str:
     reason = str(parsed.get("reason") or "").strip()
-    text_insight = str(parsed.get("textInsight") or "").strip()
     image_insight = str(parsed.get("imageInsight") or "").strip()
-    conflict = parsed.get("conflict")
+    if not image_insight and image_analysis:
+        image_insight = str(image_analysis.get("sceneSummary") or "").strip()
 
-    parts = [reason] if reason else []
-    if conflict and image_insight:
-        parts.append(f"Metin-görsel farkı: görselde {image_insight}")
-    elif image_insight and not reason:
-        parts.append(image_insight)
-    elif text_insight and not reason:
-        parts.append(text_insight)
-
-    return " ".join(parts).strip() or "AI analizi tamamlandı."
+    if reason and image_insight and parsed.get("conflict"):
+        return f"{reason} Görsel: {image_insight}"
+    if reason:
+        return reason
+    if image_insight:
+        return image_insight
+    return "AI analizi tamamlandı."
 
 
 def _format_result(
@@ -254,20 +354,31 @@ def _format_result(
     title: str,
     description: str,
     has_image: bool,
+    image_analysis: dict | None = None,
 ) -> dict:
     working = {**parsed}
 
     if not has_image:
-        working = _refine_text_only_result(
+        working = _refine_text_only_category(
             working,
             title=title,
             description=description,
             categories=categories,
         )
+    elif image_analysis and image_analysis.get("suggestedCategory"):
+        matched_image_cat = _match_category(image_analysis.get("suggestedCategory"), categories)
+        if matched_image_cat and (_is_weak_text(title, description) or working.get("conflict")):
+            working["categoryName"] = matched_image_cat["name"]
 
     matched = _match_category(working.get("categoryName"), categories)
     ai_category = matched["name"] if matched else str(working.get("categoryName") or "").strip() or "Genel"
-    ai_priority = _normalize_priority(working.get("priority"))
+    ai_priority = _refine_priority(
+        working,
+        title=title,
+        description=description,
+        category_name=ai_category,
+        image_analysis=image_analysis,
+    )
 
     return {
         "source": config.NAME,
@@ -276,7 +387,7 @@ def _format_result(
         "priority": ai_priority,
         "priorityLabel": config.PRIORITY_LABELS.get(ai_priority, "Orta"),
         "categoryId": matched["id"] if matched else None,
-        "reason": _compose_reason(working),
+        "reason": _compose_reason(working, image_analysis),
         "aiCategory": ai_category,
         "aiPriority": ai_priority,
     }
@@ -299,64 +410,75 @@ def analyze_issue_with_groq(
         print("[SmartMesh AI / Groq] Kategori listesi boş.")
         return None
 
-    has_image = bool(image_base64)
     client = Groq(api_key=config.GROQ_API_KEY)
-    system_prompt = _build_system_prompt(categories, has_image=has_image)
-    user_text = _build_user_text(
+    has_image = bool(image_base64)
+
+    if has_image:
+        image_analysis = _analyze_image_with_vision(
+            client,
+            image_base64=image_base64,
+            image_mime_type=image_mime_type or "image/jpeg",
+            categories=categories,
+        )
+
+        parsed = _decide_with_text_model(
+            client,
+            title=title,
+            description=description,
+            adress_text=adress_text,
+            categories=categories,
+            image_analysis=image_analysis,
+        )
+
+        if parsed:
+            if image_analysis and not parsed.get("imageInsight"):
+                parsed["imageInsight"] = str(image_analysis.get("sceneSummary") or "")
+            return _format_result(
+                parsed,
+                categories,
+                title=title,
+                description=description,
+                has_image=True,
+                image_analysis=image_analysis,
+            )
+
+        if image_analysis:
+            fallback = {
+                "categoryName": image_analysis.get("suggestedCategory"),
+                "priority": image_analysis.get("severityHint") or "medium",
+                "imageInsight": image_analysis.get("sceneSummary"),
+                "reason": str(image_analysis.get("damageType") or image_analysis.get("sceneSummary") or ""),
+                "conflict": False,
+                "textInsight": "",
+            }
+            return _format_result(
+                fallback,
+                categories,
+                title=title,
+                description=description,
+                has_image=True,
+                image_analysis=image_analysis,
+            )
+
+        print("[SmartMesh AI / Groq] Görsel analiz başarısız; metin analizine geçiliyor.")
+
+    parsed = _decide_with_text_model(
+        client,
         title=title,
         description=description,
         adress_text=adress_text,
-        has_image=has_image,
+        categories=categories,
+        image_analysis=None,
     )
-
-    vision_model = (config.GROQ_VISION_MODEL or "").strip()
-
-    if has_image and vision_model:
-        user_content = [
-            {"type": "text", "text": user_text},
-            {
-                "type": "image_url",
-                "image_url": {
-                    "url": f"data:{image_mime_type or 'image/jpeg'};base64,{image_base64}",
-                },
-            },
-        ]
-
-        try:
-            parsed = _call_groq(
-                client=client,
-                model=vision_model,
-                system_prompt=system_prompt,
-                user_content=user_content,
-            )
-            if parsed:
-                return _format_result(
-                    parsed,
-                    categories,
-                    title=title,
-                    description=description,
-                    has_image=True,
-                )
-        except Exception as error:
-            print(f"[SmartMesh AI / Groq] Vision modeli başarısız, metin modeline geçiliyor: {error}")
-
-    try:
-        parsed = _call_groq(
-            client=client,
-            model=TEXT_MODEL,
-            system_prompt=system_prompt,
-            user_content=user_text,
-        )
-        if not parsed:
-            print("[SmartMesh AI / Groq] Yanıt JSON olarak ayrıştırılamadı.")
-            return None
-        return _format_result(
-            parsed,
-            categories,
-            title=title,
-            description=description,
-            has_image=False,
-        )
-    except Exception as error:
-        print(f"[SmartMesh AI / Groq] Analiz hatası: {error}")
+    if not parsed:
+        print("[SmartMesh AI / Groq] Metin analizi başarısız.")
         return None
+
+    return _format_result(
+        parsed,
+        categories,
+        title=title,
+        description=description,
+        has_image=False,
+        image_analysis=None,
+    )

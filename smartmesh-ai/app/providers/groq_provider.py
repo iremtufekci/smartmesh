@@ -13,12 +13,9 @@ except ImportError:  # pragma: no cover
     Image = None
 
 TEXT_MODEL = config.GROQ_MODEL or "llama-3.3-70b-versatile"
-VISION_MODEL = (config.GROQ_VISION_MODEL or "").strip() or "llama-3.2-11b-vision-preview"
-VISION_MODEL_FALLBACKS = (
-    VISION_MODEL,
-    "llama-3.2-11b-vision-preview",
-    "llama-3.2-90b-vision-preview",
-)
+# Groq'da llama-3.2 vision modelleri kapatildi — guncel multimodal model:
+VISION_MODEL = (config.GROQ_VISION_MODEL or "").strip() or "qwen/qwen3.6-27b"
+VISION_MODEL_FALLBACKS = (VISION_MODEL, "qwen/qwen3.6-27b")
 
 ROAD_KEYWORDS = (
     "yol", "kaldırım", "kaldirim", "asfalt", "çukur", "cukur", "çatlak", "catlak",
@@ -214,6 +211,29 @@ def _parse_json_response(raw_content: str | None) -> dict | None:
             return None
 
 
+def _is_vision_model(model: str) -> bool:
+    name = (model or "").lower()
+    return "vision" in name or "qwen" in name
+
+
+def _groq_extra_body(model: str) -> dict | None:
+    """Qwen3.6 thinking modu JSON cevabini tuketiyor; kapat."""
+    if "qwen" in (model or "").lower():
+        return {"reasoning_effort": "none"}
+    return None
+
+
+def _strip_thinking_tags(raw: str | None) -> str:
+    """Model dusunce blogunu atla; JSON cevabini cikar."""
+    if not raw:
+        return ""
+    text = str(raw).strip()
+    json_match = re.search(r"\{[\s\S]*\}", text)
+    if json_match:
+        return json_match.group(0)
+    return text
+
+
 def _call_groq(*, client: Groq, model: str, system_prompt: str, user_content, max_tokens: int = 500) -> dict | None:
     completion = client.chat.completions.create(
         model=model,
@@ -238,11 +258,13 @@ def _call_groq_multimodal(
     categories: list[dict],
     max_tokens: int = 500,
 ) -> dict | None:
-    """Görsel modeller için JSON yanıt — json_object desteklenmezse düz metinden parse eder."""
+    """Goruntu + metin multimodal cagri."""
     messages = [
         {"role": "system", "content": system_prompt},
         {"role": "user", "content": user_content},
     ]
+    extra_body = _groq_extra_body(model)
+    token_key = "max_completion_tokens" if _is_vision_model(model) else "max_tokens"
 
     for use_json in (True, False):
         try:
@@ -250,13 +272,15 @@ def _call_groq_multimodal(
                 "model": model,
                 "messages": messages,
                 "temperature": 0.1,
-                "max_tokens": max_tokens,
+                token_key: max_tokens,
             }
+            if extra_body:
+                kwargs["extra_body"] = extra_body
             if use_json:
                 kwargs["response_format"] = {"type": "json_object"}
 
             completion = client.chat.completions.create(**kwargs)
-            raw = completion.choices[0].message.content
+            raw = _strip_thinking_tags(completion.choices[0].message.content)
             parsed = _parse_json_response(raw)
             if parsed and _vision_result_is_usable(parsed):
                 return parsed
@@ -266,9 +290,9 @@ def _call_groq_multimodal(
                     return fallback
         except Exception as error:
             if use_json:
-                print(f"[SmartMesh AI / Groq] JSON vision modu başarısız ({model}): {error}")
+                print(f"[SmartMesh AI / Groq] JSON vision modu basarisiz ({model}): {error}")
                 continue
-            print(f"[SmartMesh AI / Groq] Vision çağrı hatası ({model}): {error}")
+            print(f"[SmartMesh AI / Groq] Vision cagri hatasi ({model}): {error}")
             break
 
     return None
@@ -585,7 +609,7 @@ def _analyze_image_with_vision(
                 system_prompt=system_prompt,
                 user_content=user_content,
                 categories=categories,
-                max_tokens=450,
+                max_tokens=512,
             )
             if _vision_result_is_usable(parsed):
                 if parsed.get("suggestedCategory"):
@@ -628,19 +652,23 @@ def _analyze_image_category_only(
 
     for model in dict.fromkeys(VISION_MODEL_FALLBACKS):
         try:
-            completion = client.chat.completions.create(
-                model=model,
-                messages=[{"role": "user", "content": user_content}],
-                temperature=0,
-                max_tokens=80,
-            )
-            raw = completion.choices[0].message.content or ""
+            extra_body = _groq_extra_body(model)
+            kwargs = {
+                "model": model,
+                "messages": [{"role": "user", "content": user_content}],
+                "temperature": 0,
+                "max_completion_tokens": 120,
+            }
+            if extra_body:
+                kwargs["extra_body"] = extra_body
+            completion = client.chat.completions.create(**kwargs)
+            raw = _strip_thinking_tags(completion.choices[0].message.content)
             parsed = _parse_category_from_free_text(raw, categories)
             if parsed:
-                print(f"[SmartMesh AI / Groq] Son çare görsel sınıflandırma ({model}).")
+                print(f"[SmartMesh AI / Groq] Son care gorsel siniflandirma ({model}).")
                 return parsed
         except Exception as error:
-            print(f"[SmartMesh AI / Groq] Son çare vision hatası ({model}): {error}")
+            print(f"[SmartMesh AI / Groq] Son care vision hatasi ({model}): {error}")
 
     return None
 

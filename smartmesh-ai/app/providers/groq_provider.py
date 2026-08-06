@@ -37,6 +37,8 @@ VISUAL_ELECTRIC = (
 VISUAL_WATER = (
     "boru", "su birik", "su ak", "patlak", "kaçak", "kacak", "kanalizasyon",
     "musluk", "menhol", "ati su", "atık su", "sel", "su birikintisi",
+    "pvc", "tesisat", "lağım", "lagam", "tıkan", "tikan", "drenaj",
+    "pis su", "çamur", "camur", "foseptik", "atık", "atik", "clogged",
 )
 VISUAL_ROAD = (
     "çukur", "cukur", "asfalt", "kaldırım", "kaldirim", "çatlak", "catlak",
@@ -60,9 +62,10 @@ Görsel: kırık/sönük lamba, devrilmiş direk, açıkta kablo, yanmış trafo
 
 === 2. Su & Kanalizasyon ===
 Metin: boru patlaması, su kaçağı, kanalizasyon tıkanıklığı, akan su, lağım, musluk
-Görsel: patlak/pvc/metal boru, yerde su birikintisi, akan su, menhol, atık su taşması
-Örnek olaylar: boru patladı, sokakta su birikiyor, kanalizasyon kokuyor/ taşıyor
-Öncelik: high= aktif patlama/akan su; medium= yavaş kaçak; low= damlama/küçük sızıntı
+Görsel: patlak/pvc/metal boru, tıkanmış/boklu/çamurlu boru hattı, yerde su birikintisi, akan su, menhol, atık su taşması
+NOT: Kirli veya çamurlu boru/tesisat = Su & Kanalizasyon (Temizlik değil!)
+Örnek olaylar: boru patladı, sokakta su birikiyor, kanalizasyon kokuyor/ taşıyor, boru tıkanıklığı
+Öncelik: high= aktif patlama/akan su/tıkanıklık taşması; medium= yavaş kaçak/kirli boru; low= damlama/küçük sızıntı
 
 === 3. Yol & Kaldırım ===
 Metin: çukur, asfalt çatlak, kırık kaldırım, bordür kırık, yol çökmesi, kaldırım taşı kalkmış
@@ -90,6 +93,15 @@ HIGH_PRIORITY_KEYWORDS = (
 )
 LOW_PRIORITY_KEYWORDS = (
     "hafif", "küçük", "kucuk", "estetik", "leke", "boya", "çizik", "cizik", "minör", "minor",
+)
+
+# Anlamlı bildirim dili (kategori kelimesi olmasa bile metin güvenilir sayılır)
+GENERAL_ISSUE_HINTS = (
+    "sorun", "problem", "arıza", "ariza", "bozuk", "kırık", "kirik", "patlak",
+    "akan", "taşıyor", "tasiyor", "yanmıyor", "yanmiyor", "devril", "çukur",
+    "cukur", "koku", "tehlike", "acil", "lütfen", "lutfen", "bakın", "bakin",
+    "düzelt", "duzelt", "onarım", "onari", "tamir", "birikiyor", "akıyor",
+    "akiyor", "tıkan", "tikan", "kaçak", "kacak", "mahalle", "sokak",
 )
 
 
@@ -223,12 +235,19 @@ def _score_visual_only(image_analysis: dict | None) -> dict[str, int]:
 
 
 def _text_has_clear_signal(title: str, description: str) -> bool:
-    """Metinde kategori için yeterli ipucu var mı?"""
+    """Metinde kategori veya anlamlı sorun ifadesi var mı? (sadasd gibi anlamsız metin = hayır)"""
     text = _combined_text(title, description)
+    if not text.strip():
+        return False
+
     scores = _score_text_only(text)
     if max(scores.values(), default=0) >= 1:
         return True
-    return not _is_weak_text(title, description)
+
+    if _has_any(text, GENERAL_ISSUE_HINTS):
+        return True
+
+    return False
 
 
 def _category_from_scores(scores: dict[str, int], categories: list[dict]) -> dict | None:
@@ -261,9 +280,23 @@ def _refine_category_from_visual(
     if not image_analysis:
         return parsed
 
+    blob = _combined_text(
+        image_analysis.get("sceneSummary"),
+        image_analysis.get("damageType"),
+        " ".join(image_analysis.get("visibleElements") or []),
+        image_analysis.get("suggestedCategory"),
+    )
+    refined = {**parsed}
+
+    # Kirli/tıkanık boru ve tesisat → Su (Temizlik değil)
+    if _has_any(blob, ("boru", "pvc", "kanalizasyon", "tesisat", "menhol", "drenaj", "atık su", "pis su", "lağım", "foseptik")):
+        water_cat = _find_category(categories, "Su")
+        if water_cat:
+            refined["categoryName"] = water_cat["name"]
+            return refined
+
     scores = _score_visual_only(image_analysis)
     best = _category_from_scores(scores, categories)
-    refined = {**parsed}
 
     if best and max(scores.values()) >= 1:
         refined["categoryName"] = best["name"]
@@ -289,6 +322,8 @@ def _analyze_image_with_vision(
             "Beş kategori dışına çıkma: Elektrik, Su & Kanalizasyon, Yol & Kaldırım, Temizlik, Park & Bahçe.",
             "Fotoğrafta ne görüyorsan onu yaz; metin yokmuş gibi yalnızca görsele odaklan.",
             "Varsayılan 'orta' deme; hasarın ciddiyetini fotoğrafa göre değerlendir.",
+            "ÖNEMLİ: Kirli/çamurlu/tıkanık boru, PVC tesisat, kanalizasyon hattı = Su & Kanalizasyon.",
+            "Temizlik YALNIZCA çöp konteyneri, poşet/karton yığını, sokak çöpü için kullan.",
             "",
             _build_analysis_guide(categories),
             "",
@@ -308,8 +343,9 @@ def _analyze_image_with_vision(
         {
             "type": "text",
             "text": (
-                "Bu fotoğrafı analiz et. Elektrik, su/boru, yol/kaldırım, çöp/temizlik veya "
-                "park/bahçe unsurlarından hangisi baskın? Görünen hasarı ve ciddiyeti belirt."
+                "Bu fotoğrafı analiz et. Boru/tesisat/kanalizasyon mu, yol hasarı mı, "
+                "elektrik mi, çöp mü, park/bahçe mi? Kirli boru = Su & Kanalizasyon. "
+                "Görünen hasarı ve ciddiyeti (yüksek/orta/düşük) belirt."
             ),
         },
         {
@@ -455,7 +491,7 @@ def _refine_priority(
         return "low"
 
     cat = category_name.lower()
-    if ("su" in cat or "kanal" in cat) and _has_any(blob, ("patla", "patlak", "akan", "kaçak", "akıyor", "birikint")):
+    if ("su" in cat or "kanal" in cat) and _has_any(blob, ("patla", "patlak", "akan", "kaçak", "akıyor", "birikint", "tıkan", "tikan", "taşkın", "taskin", "çamur", "camur")):
         return "high"
     if ("yol" in cat or "kaldırım" in cat) and _has_any(blob, ("derin", "büyük", "buyuk", "geniş", "genis", "trafik")):
         return "high"

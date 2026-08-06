@@ -33,6 +33,7 @@ PARK_KEYWORDS = (
 VISUAL_ELECTRIC = (
     "sokak lambası", "sokak lambasi", "aydınlatma", "aydinlatma", "elektrik direği",
     "elektrik diregi", "kablo", "trafo", "yanık", "yanik", "kıvılcım", "kivilcim",
+    "lamba direği", "lamba diregi", "sönük lamba", "sonuk lamba",
 )
 VISUAL_WATER = (
     "boru", "su birik", "su ak", "patlak", "kaçak", "kacak", "kanalizasyon",
@@ -43,20 +44,48 @@ VISUAL_WATER = (
 VISUAL_ROAD = (
     "çukur", "cukur", "asfalt", "kaldırım", "kaldirim", "çatlak", "catlak",
     "bordür", "bordur", "zemin", "kırık taş", "kirik tas", "yol hasarı",
+    "yol hasari", "kaldırım taşı", "kaldirim tasi", "parke taş",
 )
 VISUAL_CLEANING = (
-    "çöp", "cop", "konteyner", "pislik", "dağınık", "daginik", "poşet", "poset",
-    "karton", "moloz", "hurda",
+    "çöp konteyner", "cop konteyner", "çöp yığın", "cop yigin", "poşet yığın",
+    "poset yigin", "konteyner taş", "hurda yığın", "çöp poşet", "cop poset",
 )
 VISUAL_PARK = (
-    "ağaç", "agac", "çim", "cim", "park", "salıncak", "salincak", "bank",
-    "budama", "devrilmiş", "devilmis", "bahçe", "bahce", "yeşil alan",
+    "ağaç", "agac", "çim", "cim", "salıncak", "salincak", "park bank",
+    "budama", "devrilmiş ağaç", "devilmis agac", "bahçe", "bahce",
+    "oyun park", "tahterevalli", "yeşil alan", "yesil alan",
+)
+
+# Görsel analizde kategori düzeltme (sıra önemli — spesifikten genele)
+VISUAL_CATEGORY_RULES: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("Su", (
+        "boru", "pvc", "kanalizasyon", "tesisat", "menhol", "drenaj",
+        "atık su", "ati su", "pis su", "lağım", "lagam", "foseptik", "musluk", "su birik",
+    )),
+    ("Elektrik", (
+        "sokak lambası", "sokak lambasi", "elektrik direği", "elektrik diregi",
+        "trafo", "kopuk kablo", "açık kablo", "acik kablo", "aydınlatma direği",
+    )),
+    ("Yol", (
+        "çukur", "cukur", "asfalt", "asfalt çukur", "yol çukur", "yol cukur",
+        "kaldırım", "kaldirim", "bordür", "bordur", "asfalt çatlak",
+        "kırık kaldırım", "kirik kaldirim", "kaldırım taşı", "parke taş",
+    )),
+    ("Park", (
+        "salıncak", "salincak", "devrilmiş ağaç", "devilmis agac", "oyun park",
+        "tahterevalli", "park bank", "budama", "yeşil alan",
+    )),
+    ("Temizlik", (
+        "çöp konteyner", "cop konteyner", "çöp yığın", "cop yigin",
+        "poşet yığın", "poset yigin", "hurda yığın", "çöp poşet",
+    )),
 )
 
 CATEGORY_PROFILES = """
 === 1. Elektrik ===
 Metin: sokak lambası, aydınlatma, elektrik direği, kablo, trafo, kısa devre, lamba yanmıyor
 Görsel: kırık/sönük lamba, devrilmiş direk, açıkta kablo, yanmış trafo, kopmuş hat
+NOT: Sokak lambası/direk/kablo = Elektrik (Yol veya Temizlik değil!)
 Örnek olaylar: lamba yanmıyor, direk devrildi, kablo kopuk, aydınlatma arızası
 Öncelik: high= açıkta kablo/can riski; medium= lamba arızası; low= hafif aydınlatma kusuru
 
@@ -70,18 +99,21 @@ NOT: Kirli veya çamurlu boru/tesisat = Su & Kanalizasyon (Temizlik değil!)
 === 3. Yol & Kaldırım ===
 Metin: çukur, asfalt çatlak, kırık kaldırım, bordür kırık, yol çökmesi, kaldırım taşı kalkmış
 Görsel: asfalt çukuru, çatlak zemin, kırık kaldırım taşı, çökmüş bordür, düzensiz zemin
+NOT: Asfalt/kaldırım/bordür hasarı = Yol & Kaldırım (Temizlik değil — yol üstü moloz dahil!)
 Örnek olaylar: yolda çukur, kaldırım kırık, asfalt parçalandı
 Öncelik: high= derin/geniş çukur, trafik riski; medium= orta hasar; low= küçük çatlak
 
 === 4. Temizlik ===
 Metin: çöp birikimi, koku, konteyner taşması, illegal döküm, pislik, moloz
-Görsel: çöp yığını, taşan konteyner, dağınık poşet/karton, sokakta moloz, kirli alan
-Örnek olaylar: çöp toplanmıyor, konteyner dolu taştı, sokakta moloz
+Görsel: çöp yığını, taşan konteyner, dağınık poşet/karton, sokakta çöp, hurda yığını
+NOT: Temizlik YALNIZCA çöp/atık birikimi içindir. Boru, yol, lamba, ağaç = diğer kategoriler!
+Örnek olaylar: çöp toplanmıyor, konteyner dolu taştı, sokakta poşet yığını
 Öncelik: high= büyük yığın/sağlık riski; medium= normal çöp birikimi; low= az miktar
 
 === 5. Park & Bahçe ===
 Metin: devrilmiş ağaç, kırık salıncak, budama, kurumuş çim, park ekipmanı arızası
 Görsel: devrilmiş/kırık ağaç, kırık bank/salıncak, bakımsız çim, kırık oyun ekipmanı
+NOT: Ağaç, çim, salıncak, park bankı = Park & Bahçe (Temizlik veya Yol değil!)
 Örnek olaylar: ağaç devrildi, park bankı kırık, budama gerekli
 Öncelik: high= devrilmiş ağaç/yol üstünde; medium= ekipman arızası; low= bakım ihtiyacı
 """
@@ -288,12 +320,12 @@ def _refine_category_from_visual(
     )
     refined = {**parsed}
 
-    # Kirli/tıkanık boru ve tesisat → Su (Temizlik değil)
-    if _has_any(blob, ("boru", "pvc", "kanalizasyon", "tesisat", "menhol", "drenaj", "atık su", "pis su", "lağım", "foseptik")):
-        water_cat = _find_category(categories, "Su")
-        if water_cat:
-            refined["categoryName"] = water_cat["name"]
-            return refined
+    for fragment, keywords in VISUAL_CATEGORY_RULES:
+        if _has_any(blob, keywords):
+            matched_cat = _find_category(categories, fragment)
+            if matched_cat:
+                refined["categoryName"] = matched_cat["name"]
+                return refined
 
     scores = _score_visual_only(image_analysis)
     best = _category_from_scores(scores, categories)
@@ -322,8 +354,12 @@ def _analyze_image_with_vision(
             "Beş kategori dışına çıkma: Elektrik, Su & Kanalizasyon, Yol & Kaldırım, Temizlik, Park & Bahçe.",
             "Fotoğrafta ne görüyorsan onu yaz; metin yokmuş gibi yalnızca görsele odaklan.",
             "Varsayılan 'orta' deme; hasarın ciddiyetini fotoğrafa göre değerlendir.",
-            "ÖNEMLİ: Kirli/çamurlu/tıkanık boru, PVC tesisat, kanalizasyon hattı = Su & Kanalizasyon.",
-            "Temizlik YALNIZCA çöp konteyneri, poşet/karton yığını, sokak çöpü için kullan.",
+            "Kategori ayrımı:",
+            "- Su & Kanalizasyon: boru, tesisat, kanalizasyon, su birikintisi",
+            "- Elektrik: sokak lambası, direk, kablo, trafo",
+            "- Yol & Kaldırım: asfalt çukuru, kırık kaldırım, bordür",
+            "- Park & Bahçe: ağaç, çim, salıncak, park ekipmanı",
+            "- Temizlik: YALNIZCA çöp konteyneri, poşet/karton yığını",
             "",
             _build_analysis_guide(categories),
             "",
@@ -343,9 +379,10 @@ def _analyze_image_with_vision(
         {
             "type": "text",
             "text": (
-                "Bu fotoğrafı analiz et. Boru/tesisat/kanalizasyon mu, yol hasarı mı, "
-                "elektrik mi, çöp mü, park/bahçe mi? Kirli boru = Su & Kanalizasyon. "
-                "Görünen hasarı ve ciddiyeti (yüksek/orta/düşük) belirt."
+                "Bu fotoğrafı analiz et. Beş kategoriden birini seç: "
+                "Su/boru, Elektrik/lamba, Yol/kaldırım, Çöp/temizlik, Park/bahçe. "
+                "Kirli boru=Su, çukur=Yol, lamba=Elektrik, çöp yığını=Temizlik, ağaç/salıncak=Park. "
+                "Hasar ciddiyetini belirt (yüksek/orta/düşük)."
             ),
         },
         {

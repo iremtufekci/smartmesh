@@ -6,7 +6,9 @@ const Category = require('./category_model');
 const User = require('./user_model');
 const Issue = require('./issue_model');
 const SystemArchitectureSettings = require('./system_architecture_settings_model');
+const SystemOperationalSettings = require('./system_operational_settings_model');
 const PortalIdentitySettings = require('./portal_identity_settings_model');
+const Notification = require('./notification_model');
 
 User.hasMany(Issue, { foreignKey: 'citizenId', as: 'citizenIssues' });
 Issue.belongsTo(User, { foreignKey: 'citizenId', as: 'citizen' });
@@ -32,6 +34,15 @@ SystemArchitectureSettings.belongsTo(User, { foreignKey: 'updatedBy', as: 'updat
 User.hasMany(PortalIdentitySettings, { foreignKey: 'updatedBy', as: 'portalIdentityUpdates' });
 PortalIdentitySettings.belongsTo(User, { foreignKey: 'updatedBy', as: 'updatedByUser' });
 
+User.hasMany(SystemOperationalSettings, { foreignKey: 'updatedBy', as: 'operationalSettingUpdates' });
+SystemOperationalSettings.belongsTo(User, { foreignKey: 'updatedBy', as: 'updatedByUser' });
+
+User.hasMany(Notification, { foreignKey: 'userId', as: 'notifications' });
+Notification.belongsTo(User, { foreignKey: 'userId', as: 'user' });
+
+Issue.hasMany(Notification, { foreignKey: 'issueId', as: 'notifications' });
+Notification.belongsTo(Issue, { foreignKey: 'issueId', as: 'issue' });
+
 module.exports = {
     sequelize,
     SystemLog,
@@ -40,5 +51,7 @@ module.exports = {
     User,
     Issue,
     SystemArchitectureSettings,
+    SystemOperationalSettings,
     PortalIdentitySettings,
+    Notification,
 };

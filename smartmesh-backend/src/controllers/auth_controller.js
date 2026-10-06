@@ -9,7 +9,7 @@ exports.login = async (req, res) => {
         res.status(200).json({ mesaj: result.message, token: result.token, user: safeUser });
     } catch (error) {
         if (error.code === 'ACCOUNT_SUSPENDED') {
-            return res.status(403).json({ error: error.message, suspended: true });
+            return res.status(403).json({ error: error.message, hata: error.message, suspended: true });
         }
         const code = error.message === 'Kullanıcı bulunamadı' ? 404 : error.message === 'Geçersiz şifre' ? 401 : 500;
         res.status(code).json({ error: error.message });
@@ -26,7 +26,10 @@ exports.register = async (req, res) => {
         const { password, ...safeUser } = newUser.toJSON();
         res.status(201).json({ mesaj: 'Kayıt başarılı!', user: safeUser });
     } catch (error) {
-        res.status(400).json({ hata: error.message });
+        res.status(400).json({
+            hata: error.message,
+            details: error.details || [error.message],
+        });
     }
 };
 exports.testLogin = async (req, res) => {
@@ -37,8 +40,9 @@ exports.testLogin = async (req, res) => {
         res.status(200).json({ 
             mesaj: result.message, 
             token: result.token,
+            user: result.user,
             role: result.user.role,
-            fullName: result.user.name 
+            fullName: result.user.name,
         });
     } catch (error) {
         if (error.code === 'ACCOUNT_SUSPENDED') {

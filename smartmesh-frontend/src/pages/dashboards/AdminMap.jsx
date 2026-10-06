@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import API from '../../services/api';
+import { resolveIssueCategoryName } from '../../utils/issueCategory';
 import './AdminMap.css';
 
 const PRIORITY_LABELS = {
@@ -232,7 +233,7 @@ export default function AdminMap({ assignIssueId, onClearAssignIssue }) {
                                 <div className="asset-details">
                                     <div className="asset-detail-row">
                                         <span className="detail-label">Kategori:</span>
-                                        <span>{issue.Category?.name || 'Genel'}</span>
+                                        <span>{resolveIssueCategoryName(issue)}</span>
                                     </div>
                                     <div className="asset-detail-row">
                                         <span className="detail-label">Bildirildi:</span>

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import API from '../../services/api';
+import { resolveIssueCategoryName } from '../../utils/issueCategory';
 import './PersonnelTasks.css';
 
 const PRIORITY_LABELS = {
@@ -107,7 +108,7 @@ function TasksTable({
             </thead>
             <tbody>
                 {tasks.map((task) => {
-                    const categoryName = task.Category?.name || 'Genel';
+                    const categoryName = resolveIssueCategoryName(task);
                     const categoryIcon = getCategoryIcon(categoryName);
                     const priority = task.aiPriority || 'medium';
                     const isCompleted = task.status === 'resolved';

@@ -65,20 +65,21 @@ export default function AdminSettings({ onProfileUpdate }) {
         setSuccess('');
 
         try {
-            await API.put(`/users/${profile.id}`, { name: name.trim(), email: email.trim() });
-            const updatedName = name.trim();
+            const response = await API.patch('/users/me/profile', {
+                name: name.trim(),
+                email: email.trim(),
+            });
+            const user = response.data?.user || response.data;
+            const updatedName = user?.name || name.trim();
+            setProfile(user);
+            setName(user?.name || '');
+            setEmail(user?.email || '');
             localStorage.setItem('userName', updatedName);
             onProfileUpdate?.(updatedName);
-
-            const refreshed = await API.get('/auth/me');
-            const user = refreshed.data?.user || refreshed.data;
-            setProfile(user);
-            setName(user.name || '');
-            setEmail(user.email || '');
             setSuccess('Profil bilgileriniz güncellendi.');
         } catch (err) {
             console.error('Profil güncellenemedi:', err);
-            setError(err.response?.data?.hata || 'Profil güncellenirken bir hata oluştu.');
+            setError(err.response?.data?.error || err.response?.data?.hata || 'Profil güncellenirken bir hata oluştu.');
         } finally {
             setSaving(false);
         }

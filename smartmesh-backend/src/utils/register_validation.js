@@ -85,6 +85,10 @@ function validateRegisterPayload(data = {}) {
         errors.push('Şifreler eşleşmiyor.');
     }
 
+    if (data.termsAccepted !== true) {
+        errors.push('Kullanım koşullarını kabul etmelisiniz.');
+    }
+
     const safeRole = data.role === 'worker' ? 'worker' : 'citizen';
     if (data.role && !['citizen', 'worker'].includes(data.role)) {
         errors.push('Geçersiz kayıt türü.');

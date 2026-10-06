@@ -26,6 +26,30 @@ export default function CitizenReportForm({ onSuccess }) {
     const [successMessage, setSuccessMessage] = useState('');
     const [formErrors, setFormErrors] = useState({});
 
+    const resetForm = () => {
+        setTitle('');
+        setDescription('');
+        setIl('');
+        setIlce('');
+        setMahalle('');
+        setSokak('');
+        setBinaNo('');
+        setAddressLoading(false);
+        setImageFile(null);
+        if (imagePreview) {
+            URL.revokeObjectURL(imagePreview);
+        }
+        setImagePreview('');
+        setLocation(null);
+        setIsMapOpen(false);
+        setShowConfirm(false);
+        setFormErrors({});
+        setErrorMessage('');
+        if (fileInputRef.current) {
+            fileInputRef.current.value = '';
+        }
+    };
+
     useEffect(() => {
         return () => {
             if (imagePreview) {
@@ -108,15 +132,25 @@ export default function CitizenReportForm({ onSuccess }) {
             });
 
             const ai = response.data?.smartMeshAi;
+            const duplicate = response.data?.duplicate;
             const aiNote = ai
                 ? ` SmartMesh AI: ${ai.category} — Öncelik: ${ai.priorityLabel}.`
                 : '';
+            const duplicateNote = duplicate
+                ? ` Aynı noktada benzer kayıt bulundu: ${duplicate.code}. Bildiriminiz bu kayda eklendi (${duplicate.supportCount}. bildirim).`
+                : '';
 
             setShowConfirm(false);
-            setSuccessMessage(`Bildiriminiz SmartMesh ağına başarıyla iletildi!${aiNote}`);
+            resetForm();
+            setSuccessMessage(
+                duplicate
+                    ? `Yeni iş emri açılmadı.${duplicateNote}${aiNote}`
+                    : `Bildiriminiz SmartMesh ağına başarıyla iletildi!${aiNote}`,
+            );
             setTimeout(() => {
+                setSuccessMessage('');
                 onSuccess?.();
-            }, 1500);
+            }, duplicate ? 4200 : 1500);
         } catch (error) {
             const message =
                 error.response?.data?.hata ||

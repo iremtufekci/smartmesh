@@ -39,7 +39,7 @@ export default function SuperAdminAdminDetail({ adminId, onBack }) {
         setError('');
 
         try {
-            const response = await API.get(`/users/${adminId}`);
+            const response = await API.get(`/users/super-admin/${adminId}/profile`);
             const data = response.data;
 
             if (data.role !== 'admin') {
@@ -63,9 +63,10 @@ export default function SuperAdminAdminDetail({ adminId, onBack }) {
     }, [fetchAdmin]);
 
     const isOnline = useMemo(() => {
+        if (admin?.isOnline !== undefined) return admin.isOnline;
         if (!admin?.lastLoginAt) return false;
         return Date.now() - new Date(admin.lastLoginAt).getTime() <= ONLINE_WINDOW_MS;
-    }, [admin?.lastLoginAt]);
+    }, [admin?.isOnline, admin?.lastLoginAt]);
 
     const handleRevokeAdmin = async () => {
         if (!admin) return;

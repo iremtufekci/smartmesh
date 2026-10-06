@@ -2,10 +2,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import API from '../../services/api';
 import { getUploadUrl } from '../../utils/media';
-import DashboardNavbar from '../../components/citizen/DashboardNavbar';
+import { resolveIssueCategoryName } from '../../utils/issueCategory';
 import DashboardFooter from '../../components/citizen/DashboardFooter';
+import DashboardNavbar from '../../components/citizen/DashboardNavbar';
 import StatCard from '../../components/citizen/StatCard';
 import IssueCard from '../../components/citizen/IssueCard';
+import CitizenIssueMap from '../../components/citizen/CitizenIssueMap';
 import CitizenReportForm from './CitizenReportForm';
 import CitizenReportDetail from './CitizenReportDetail';
 import CitizenReportTracking from './CitizenReportTracking';
@@ -54,13 +56,14 @@ const formatTimeAgo = (dateString) => {
 
 const mapIssueToCard = (issue) => {
     const statusInfo = STATUS_MAP[issue.status] || STATUS_MAP.pending;
-    const catStyle = getCategoryStyle(issue.Category?.name);
+    const categoryName = resolveIssueCategoryName(issue);
+    const catStyle = getCategoryStyle(categoryName);
     const image = getUploadUrl(issue.photoUrl || issue.imageUrl);
 
     return {
         id: issue.id,
         ...catStyle,
-        categoryLabel: issue.Category?.name?.toUpperCase() || 'GENEL',
+        categoryLabel: categoryName.toUpperCase(),
         code: `SM-${issue.id}`,
         title: issue.title,
         location: issue.adressText,
@@ -82,6 +85,7 @@ export default function CitizenDashboard() {
     const [issuesError, setIssuesError] = useState('');
     const [issuePage, setIssuePage] = useState(1);
     const [selectedTrackingIssueId, setSelectedTrackingIssueId] = useState(null);
+    const [reportFormKey, setReportFormKey] = useState(0);
 
     const [userName, setUserName] = useState(() => localStorage.getItem('userName') || 'Kullanıcı');
     const [userRole] = useState(() => {
@@ -113,28 +117,41 @@ export default function CitizenDashboard() {
 
     useEffect(() => {
         const token = localStorage.getItem('token');
-        if (!token) return;
+        if (!token || currentView !== 'home') return undefined;
 
-        const timer = setTimeout(async () => {
-            setIssuesLoading(true);
-            setIssuesError('');
+        let stopped = false;
+
+        const loadIssues = async (silent) => {
+            if (!silent) {
+                setIssuesLoading(true);
+                setIssuesError('');
+            }
 
             try {
                 const search = addressQuery.trim();
                 const params = search ? { search } : {};
                 const response = await API.get('/issues', { params });
-                setIssues(response.data);
+                if (!stopped) setIssues(Array.isArray(response.data) ? response.data : []);
             } catch (error) {
                 console.error('Sorunlar yüklenemedi:', error);
-                setIssuesError('Sorunlar yüklenirken bir hata oluştu.');
-                setIssues([]);
+                if (!stopped && !silent) {
+                    setIssuesError('Sorunlar yüklenirken bir hata oluştu.');
+                    setIssues([]);
+                }
             } finally {
-                setIssuesLoading(false);
+                if (!stopped && !silent) setIssuesLoading(false);
             }
-        }, 300);
+        };
 
-        return () => clearTimeout(timer);
-    }, [addressQuery]);
+        const debounce = setTimeout(() => loadIssues(false), 200);
+        const poll = setInterval(() => loadIssues(true), 12000);
+
+        return () => {
+            stopped = true;
+            clearTimeout(debounce);
+            clearInterval(poll);
+        };
+    }, [addressQuery, currentView]);
 
     useEffect(() => {
         setIssuePage(1);
@@ -199,6 +216,14 @@ export default function CitizenDashboard() {
                             <StatCard label="DEVAM EDEN" value={statsLoading ? '...' : stats.ongoing} variant="progress" />
                             <StatCard label="TAMAMLANAN" value={statsLoading ? '...' : stats.completed} variant="completed" />
                         </div>
+
+                        <CitizenIssueMap
+                            issues={issues}
+                            onSelect={(issueId) => {
+                                setSelectedTrackingIssueId(issueId);
+                                setCurrentView('tracking');
+                            }}
+                        />
 
                         <section className="issues-section" aria-labelledby="issues-section-title">
                             <div className="issues-section-header">
@@ -324,7 +349,13 @@ export default function CitizenDashboard() {
                 )}
 
                 {currentView === 'report' && (
-                    <CitizenReportForm onSuccess={() => setCurrentView('requests')} />
+                    <CitizenReportForm
+                        key={reportFormKey}
+                        onSuccess={() => {
+                            setReportFormKey((key) => key + 1);
+                            setCurrentView('requests');
+                        }}
+                    />
                 )}
 
                 {currentView === 'requests' && (
@@ -354,7 +385,6 @@ export default function CitizenDashboard() {
                     <CitizenSettings onProfileUpdate={setUserName} />
                 )}
             </main>
-
             <DashboardFooter />
         </div>
     );

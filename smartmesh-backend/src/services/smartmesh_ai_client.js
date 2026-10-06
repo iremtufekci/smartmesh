@@ -76,6 +76,9 @@ async function analyzeIssue({ title, description, adressText, photoUrl, categori
     }));
 
     try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 120000);
+
         const response = await fetch(`${SMARTMESH_AI_URL}/api/v1/analyze/issue`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -87,7 +90,10 @@ async function analyzeIssue({ title, description, adressText, photoUrl, categori
                 imageBase64,
                 imageMimeType: mime,
             }),
+            signal: controller.signal,
         });
+
+        clearTimeout(timeoutId);
 
         if (!response.ok) {
             const errText = await response.text();
@@ -95,9 +101,20 @@ async function analyzeIssue({ title, description, adressText, photoUrl, categori
             return null;
         }
 
-        return await response.json();
+        const data = await response.json();
+        return {
+            ...data,
+            aiCategory: data.aiCategory || data.category || null,
+            aiPriority: data.aiPriority || data.priority || 'medium',
+            categoryId: data.categoryId ?? null,
+        };
     } catch (error) {
-        console.error('[SmartMesh AI Client] Bağlantı hatası:', error.message);
+        if (error.name === 'AbortError') {
+            console.error('[SmartMesh AI Client] Zaman aşımı (120s). smartmesh-ai yanıt vermedi.');
+        } else {
+            console.error('[SmartMesh AI Client] Bağlantı hatası:', error.message);
+            console.error('[SmartMesh AI Client] smartmesh-ai çalışıyor mu? URL:', SMARTMESH_AI_URL);
+        }
         return null;
     }
 }

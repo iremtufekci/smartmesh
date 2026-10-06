@@ -51,12 +51,8 @@ export default function SuperAdminUserDetail({ userId, onBack }) {
         setError('');
 
         try {
-            const [userResponse, managedResponse] = await Promise.all([
-                API.get(`/users/${userId}`),
-                API.get('/users/managed'),
-            ]);
-
-            const data = userResponse.data;
+            const response = await API.get(`/users/super-admin/${userId}/profile`);
+            const data = response.data;
 
             if (!['worker', 'citizen'].includes(data.role)) {
                 setError('Bu kullanıcı saha personeli veya vatandaş değil.');
@@ -64,15 +60,11 @@ export default function SuperAdminUserDetail({ userId, onBack }) {
                 return;
             }
 
-            const managedList =
-                data.role === 'worker'
-                    ? managedResponse.data.workers || []
-                    : managedResponse.data.citizens || [];
-
-            const managedUser = managedList.find((item) => item.id === data.id);
-
             setUser(data);
-            setExtra(managedUser || {});
+            setExtra({
+                activeTasks: data.activeTasks,
+                reportCount: data.reportCount,
+            });
         } catch (err) {
             console.error('Kullanıcı profili yüklenemedi:', err);
             setError('Kullanıcı profili yüklenirken bir hata oluştu.');
@@ -87,9 +79,10 @@ export default function SuperAdminUserDetail({ userId, onBack }) {
     }, [fetchUser]);
 
     const isOnline = useMemo(() => {
+        if (user?.isOnline !== undefined) return user.isOnline;
         if (!user?.lastLoginAt) return false;
         return Date.now() - new Date(user.lastLoginAt).getTime() <= ONLINE_WINDOW_MS;
-    }, [user?.lastLoginAt]);
+    }, [user?.isOnline, user?.lastLoginAt]);
 
     const isSuspended = user?.accountStatus === 'suspended';
     const isWorker = user?.role === 'worker';

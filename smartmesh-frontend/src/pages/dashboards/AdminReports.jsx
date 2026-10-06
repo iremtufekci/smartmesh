@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import API from '../../services/api';
 import { getUploadUrl } from '../../utils/media';
+import { resolveIssueCategoryName } from '../../utils/issueCategory';
 import './AdminReports.css';
 
 const URGENCY_META = {
@@ -111,6 +112,7 @@ const mapIssueToReport = (issue) => {
         statusLabel: statusInfo.label,
         reported: formatTimeAgo(issue.createdAt),
         isAssigned,
+        supportCount: Number(issue.supportCount || 1),
         assignedWorkerName: assignedWorker?.name || null,
         assigned: assignedWorker ? [getInitials(assignedWorker.name)] : null,
         statusNote: assignedWorker ? assignedWorker.name : statusInfo.note,
@@ -118,7 +120,7 @@ const mapIssueToReport = (issue) => {
     };
 };
 
-export default function AdminReports() {
+export default function AdminReports({ initialIssueId = null }) {
     const [issues, setIssues] = useState([]);
     const [categories, setCategories] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -127,7 +129,7 @@ export default function AdminReports() {
     const [urgencyFilter, setUrgencyFilter] = useState('any');
     const [statusFilter, setStatusFilter] = useState('all');
     const [searchQuery, setSearchQuery] = useState('');
-    const [selectedId, setSelectedId] = useState(null);
+    const [selectedId, setSelectedId] = useState(initialIssueId);
     const [detail, setDetail] = useState(null);
     const [detailLoading, setDetailLoading] = useState(false);
     const [detailError, setDetailError] = useState('');
@@ -507,7 +509,10 @@ export default function AdminReports() {
                                                 <span className={`report-dot ${report.dot}`}></span>
                                                 <h3>{report.title}</h3>
                                             </div>
-                                            <span className="report-id">{report.code}</span>
+                                            <span className="report-id">
+                                                {report.supportCount > 1 ? `${report.supportCount} bildirim · ` : ''}
+                                                {report.code}
+                                            </span>
                                         </div>
 
                                         <div className="report-card-body">
@@ -587,6 +592,11 @@ export default function AdminReports() {
                         <div className="detail-panel-content detail-panel-content--full">
                             <div className="detail-badges">
                                 <span className="detail-code">SM-{detail.id}</span>
+                                {Number(detail.supportCount) > 1 && (
+                                    <span className="urgency-badge medium">
+                                        {detail.supportCount} vatandaş bildirdi
+                                    </span>
+                                )}
                                 <span className={`detail-status-badge status-${detail.status}`}>
                                     {detailStatus.label}
                                 </span>
@@ -607,7 +617,7 @@ export default function AdminReports() {
                             <div className="detail-info-grid detail-info-grid--full">
                                 <div className="detail-info-item">
                                     <span className="detail-info-label">Kategori</span>
-                                    <span className="detail-info-value">{detail.Category?.name || 'Genel'}</span>
+                                    <span className="detail-info-value">{resolveIssueCategoryName(detail)}</span>
                                 </div>
                                 <div className="detail-info-item">
                                     <span className="detail-info-label">Aciliyet</span>

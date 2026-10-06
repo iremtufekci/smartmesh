@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import API from '../../services/api';
 import { getUploadUrl } from '../../utils/media';
+import { resolveIssueCategoryName } from '../../utils/issueCategory';
 import RouteMap from '../../components/personnel/RouteMap';
 import './CitizenReportDetail.css';
 import './PersonnelTaskDetail.css';
@@ -277,7 +278,7 @@ export default function PersonnelTaskDetail({ issueId, onBack }) {
                         <div className="details-grid-info">
                             <div>
                                 <span className="info-label">Kategori</span>
-                                <p className="info-val">{issue.Category?.name || 'Genel'}</p>
+                                <p className="info-val">{resolveIssueCategoryName(issue)}</p>
                             </div>
                             <div>
                                 <span className="info-label">Öncelik</span>

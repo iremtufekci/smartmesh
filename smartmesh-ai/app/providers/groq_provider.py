@@ -12,10 +12,10 @@ try:
 except ImportError:  # pragma: no cover
     Image = None
 
-TEXT_MODEL = config.GROQ_MODEL or "llama-3.3-70b-versatile"
+TEXT_MODEL = config.GROQ_MODEL or "qwen/qwen3.8-27b"
 # Groq'da llama-3.2 vision modelleri kapatildi — guncel multimodal model:
-VISION_MODEL = (config.GROQ_VISION_MODEL or "").strip() or "qwen/qwen3.6-27b"
-VISION_MODEL_FALLBACKS = (VISION_MODEL, "qwen/qwen3.6-27b")
+VISION_MODEL = (config.GROQ_VISION_MODEL or "").strip() or "qwen/qwen3.8-27b"
+VISION_MODEL_FALLBACKS = (VISION_MODEL,)
 
 ROAD_KEYWORDS = (
     "yol", "kaldırım", "kaldirim", "asfalt", "çukur", "cukur", "çatlak", "catlak",
@@ -168,6 +168,21 @@ def _match_category(category_name: str | None, categories: list[dict]) -> dict |
         if normalized in name or name in normalized:
             return category
 
+    alias_groups = (
+        ("temizlik", "çöp", "cop", "atık", "atik"),
+        ("elektrik", "lamba", "aydınlatma", "aydinlatma"),
+        ("yol", "kaldırım", "kaldirim", "ulaşım", "ulasim", "asfalt"),
+        ("park", "bahçe", "bahce"),
+        ("kanalizasyon", "su &", "su ve"),
+    )
+    for group in alias_groups:
+        if not any(token in normalized for token in group):
+            continue
+        for category in categories:
+            name = category["name"].lower()
+            if any(token in name for token in group):
+                return category
+
     return None
 
 
@@ -235,16 +250,20 @@ def _strip_thinking_tags(raw: str | None) -> str:
 
 
 def _call_groq(*, client: Groq, model: str, system_prompt: str, user_content, max_tokens: int = 500) -> dict | None:
-    completion = client.chat.completions.create(
-        model=model,
-        messages=[
+    kwargs = {
+        "model": model,
+        "messages": [
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_content},
         ],
-        temperature=0.1,
-        max_tokens=max_tokens,
-        response_format={"type": "json_object"},
-    )
+        "temperature": 0.1,
+        "max_tokens": max_tokens,
+        "response_format": {"type": "json_object"},
+    }
+    extra_body = _groq_extra_body(model)
+    if extra_body:
+        kwargs["extra_body"] = extra_body
+    completion = client.chat.completions.create(**kwargs)
 
     return _parse_json_response(completion.choices[0].message.content)
 
@@ -837,6 +856,18 @@ def _compose_reason(
     if not image_insight and image_analysis:
         image_insight = str(image_analysis.get("sceneSummary") or "").strip()
 
+    if analysis_source == "text+image":
+        parts = []
+        if text_insight:
+            parts.append(f"Metin: {text_insight}")
+        elif reason:
+            parts.append(f"Metin: {reason}")
+        if image_insight:
+            parts.append(f"Görsel: {image_insight}")
+        if parts:
+            return " ".join(parts)
+        return "Metin ve görsel birlikte yorumlandı."
+
     if analysis_source == "image":
         severity_label = {"high": "yüksek", "medium": "orta", "low": "düşük"}.get(ai_priority, "orta")
         if image_insight:
@@ -865,7 +896,7 @@ def _format_result(
 ) -> dict:
     working = {**parsed}
 
-    if analysis_source == "text":
+    if analysis_source in ("text", "text+image"):
         working = _refine_text_only_category(
             working,
             title=title,
@@ -894,7 +925,7 @@ def _format_result(
         title=title,
         description=description,
         category_name=ai_category,
-        image_analysis=image_analysis if analysis_source == "image" else None,
+        image_analysis=image_analysis if analysis_source != "text" else None,
     )
 
     return {
@@ -935,82 +966,66 @@ def analyze_issue_with_groq(
     if has_image:
         print(f"[SmartMesh AI / Groq] Görsel alındı, base64 uzunluk: {len(str(image_base64))}")
 
-    text_parsed = None
-    if clear_text or not has_image:
-        text_parsed = _analyze_text_only(
-            client,
-            title=title,
-            description=description,
-            adress_text=adress_text,
-            categories=categories,
-        )
+    text_parsed = _analyze_text_only(
+        client,
+        title=title,
+        description=description,
+        adress_text=adress_text,
+        categories=categories,
+    )
 
-    if clear_text and text_parsed:
-        print("[SmartMesh AI / Groq] Metin analizi yeterli; görsel atlandı.")
-        return _format_result(
-            text_parsed,
-            categories,
-            title=title,
-            description=description,
-            analysis_source="text",
-            image_analysis=None,
-        )
-
+    image_analysis = None
     if has_image:
-        print("[SmartMesh AI / Groq] Metin yetersiz veya belirsiz; görsel analiz başlatılıyor.")
+        print("[SmartMesh AI / Groq] Metin ve görsel birlikte yorumlanıyor.")
         image_analysis = _analyze_image_with_vision(
             client,
             image_base64=image_base64,
             image_mime_type=image_mime_type or "image/jpeg",
             categories=categories,
         )
-
-        if image_analysis:
-            visual_parsed = {
-                "categoryName": image_analysis.get("suggestedCategory"),
-                "priority": image_analysis.get("severityHint") or "medium",
-                "imageInsight": str(image_analysis.get("sceneSummary") or ""),
-                "reason": str(image_analysis.get("damageType") or image_analysis.get("sceneSummary") or ""),
-                "textInsight": str((text_parsed or {}).get("textInsight") or ""),
-            }
-            return _format_result(
-                visual_parsed,
-                categories,
-                title=title,
-                description=description,
-                analysis_source="image",
-                image_analysis=image_analysis,
+        if not image_analysis:
+            image_analysis = _analyze_image_category_only(
+                client,
+                image_base64=image_base64,
+                image_mime_type=image_mime_type or "image/jpeg",
+                categories=categories,
             )
 
-        print("[SmartMesh AI / Groq] Görsel analiz başarısız.")
-        image_analysis = _analyze_image_category_only(
-            client,
-            image_base64=image_base64,
-            image_mime_type=image_mime_type or "image/jpeg",
-            categories=categories,
+    if text_parsed and image_analysis:
+        merged = {
+            **text_parsed,
+            "imageInsight": str(image_analysis.get("sceneSummary") or ""),
+        }
+        if not clear_text:
+            merged["categoryName"] = image_analysis.get("suggestedCategory") or text_parsed.get("categoryName")
+            merged["priority"] = image_analysis.get("severityHint") or text_parsed.get("priority") or "medium"
+        return _format_result(
+            merged,
+            categories,
+            title=title,
+            description=description,
+            analysis_source="text+image",
+            image_analysis=image_analysis,
         )
-        if image_analysis:
-            visual_parsed = {
-                "categoryName": image_analysis.get("suggestedCategory"),
-                "priority": image_analysis.get("severityHint") or "medium",
-                "imageInsight": str(image_analysis.get("sceneSummary") or ""),
-                "reason": str(image_analysis.get("sceneSummary") or "Görsel analiz (son çare)"),
-                "textInsight": "",
-            }
-            return _format_result(
-                visual_parsed,
-                categories,
-                title=title,
-                description=description,
-                analysis_source="image",
-                image_analysis=image_analysis,
-            )
 
-    if has_image and text_parsed and not clear_text:
-        print("[SmartMesh AI / Groq] Görsel tamamen başarısız; anlamsız metin sonucu kullanılmıyor.")
-        return None
+    if image_analysis:
+        visual_parsed = {
+            "categoryName": image_analysis.get("suggestedCategory"),
+            "priority": image_analysis.get("severityHint") or "medium",
+            "imageInsight": str(image_analysis.get("sceneSummary") or ""),
+            "reason": str(image_analysis.get("damageType") or image_analysis.get("sceneSummary") or ""),
+            "textInsight": "",
+        }
+        return _format_result(
+            visual_parsed,
+            categories,
+            title=title,
+            description=description,
+            analysis_source="image",
+            image_analysis=image_analysis,
+        )
 
-    if text_parsed and clear_text:
+    if text_parsed and (clear_text or not has_image):
         return _format_result(
             text_parsed,
             categories,
@@ -1024,5 +1039,59 @@ def analyze_issue_with_groq(
         print("[SmartMesh AI / Groq] Anlamsız metin ve görsel yok — kategori atanmadı.")
         return None
 
-    print("[SmartMesh AI / Groq] Metin analizi başarısız.")
+    print("[SmartMesh AI / Groq] Analiz başarısız.")
     return None
+
+
+def analyze_image_with_groq(
+    *,
+    title: str,
+    description: str,
+    categories: list[dict],
+    image_base64: str,
+    image_mime_type: str | None = "image/jpeg",
+) -> dict | None:
+    """Yalnızca fotoğrafı sınıflandırır. Metin modeli bu yola girmez."""
+    if not config.GROQ_API_KEY:
+        print("[SmartMesh AI / Groq] GROQ_API_KEY tanımlı değil.")
+        return None
+    if not categories or not str(image_base64 or "").strip():
+        return None
+
+    client = Groq(api_key=config.GROQ_API_KEY)
+    print(f"[SmartMesh AI / Groq] Yalnızca görsel analiz, base64 uzunluk: {len(str(image_base64))}")
+
+    image_analysis = _analyze_image_with_vision(
+        client,
+        image_base64=image_base64,
+        image_mime_type=image_mime_type or "image/jpeg",
+        categories=categories,
+    )
+    if not image_analysis:
+        image_analysis = _analyze_image_category_only(
+            client,
+            image_base64=image_base64,
+            image_mime_type=image_mime_type or "image/jpeg",
+            categories=categories,
+        )
+    if not image_analysis:
+        print("[SmartMesh AI / Groq] Görsel analiz başarısız.")
+        return None
+
+    visual_parsed = {
+        "categoryName": image_analysis.get("suggestedCategory"),
+        "priority": image_analysis.get("severityHint") or "medium",
+        "imageInsight": str(image_analysis.get("sceneSummary") or ""),
+        "reason": str(image_analysis.get("damageType") or image_analysis.get("sceneSummary") or ""),
+        "textInsight": "",
+    }
+    result = _format_result(
+        visual_parsed,
+        categories,
+        title=title,
+        description=description,
+        analysis_source="image",
+        image_analysis=image_analysis,
+    )
+    result["engine"] = "groq-vision"
+    return result

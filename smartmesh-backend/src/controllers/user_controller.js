@@ -41,6 +41,16 @@ exports.getManagedUsers = async (req, res) => {
     }
 };
 
+exports.getSuperAdminUserProfile = async (req, res) => {
+    try {
+        const profile = await userService.getSuperAdminUserProfile(req.params.id);
+        res.status(200).json(profile);
+    } catch (error) {
+        const status = error.message === 'Kullanıcı bulunamadı.' ? 404 : 400;
+        res.status(status).json({ error: error.message });
+    }
+};
+
 exports.updateAdminAccountStatus = async (req, res) => {
     try {
         const { accountStatus, suspensionReason } = req.body;
@@ -59,13 +69,14 @@ exports.updateAdminAccountStatus = async (req, res) => {
             suspensionReason: accountStatus === 'suspended' ? suspensionReason : null,
         });
 
-        const { password, ...safeAdmin } = updatedAdmin.toJSON();
+        const profile = await userService.getSuperAdminUserProfile(req.params.id);
 
         res.status(200).json({
             mesaj: accountStatus === 'suspended'
                 ? 'Admin hesabı askıya alındı.'
                 : 'Admin hesabı tekrar aktifleştirildi.',
-            admin: safeAdmin,
+            admin: profile,
+            user: profile,
         });
     } catch (error) {
         res.status(400).json({ error: error.message });
@@ -114,13 +125,13 @@ exports.updateManagedUserAccountStatus = async (req, res) => {
             suspensionReason: accountStatus === 'suspended' ? suspensionReason : null,
         });
 
-        const { password, ...safeUser } = updatedUser.toJSON();
+        const profile = await userService.getSuperAdminUserProfile(req.params.id);
 
         res.status(200).json({
             mesaj: accountStatus === 'suspended'
                 ? 'Hesap askıya alındı.'
                 : 'Hesap tekrar aktifleştirildi.',
-            user: safeUser,
+            user: profile,
         });
     } catch (error) {
         res.status(400).json({ error: error.message });

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import API from '../../services/api';
+import { resolveIssueCategoryName } from '../../utils/issueCategory';
 import './SuperAdminDashboardHome.css';
 
 const ISSUE_STATUS_LABELS = {
@@ -51,10 +52,13 @@ const formatDateTime = (dateString) =>
 export default function SuperAdminDashboardHome() {
     const [stats, setStats] = useState(null);
     const [activityLogs, setActivityLogs] = useState([]);
+    const [recentIssues, setRecentIssues] = useState([]);
     const [loading, setLoading] = useState(true);
     const [logsLoading, setLogsLoading] = useState(true);
+    const [issuesLoading, setIssuesLoading] = useState(true);
     const [error, setError] = useState('');
     const [logsError, setLogsError] = useState('');
+    const [issuesError, setIssuesError] = useState('');
 
     const fetchStats = useCallback(async () => {
         setLoading(true);
@@ -77,8 +81,8 @@ export default function SuperAdminDashboardHome() {
         setLogsError('');
 
         try {
-            const response = await API.get('/system-logs?limit=4');
-            setActivityLogs(response.data);
+            const response = await API.get('/system-logs', { params: { limit: 4 } });
+            setActivityLogs(Array.isArray(response.data) ? response.data : []);
         } catch (err) {
             console.error('Sistem logları yüklenemedi:', err);
             setLogsError('Sistem logları yüklenirken bir hata oluştu.');
@@ -88,53 +92,74 @@ export default function SuperAdminDashboardHome() {
         }
     }, []);
 
+    const fetchRecentIssues = useCallback(async () => {
+        setIssuesLoading(true);
+        setIssuesError('');
+
+        try {
+            const response = await API.get('/issues/super-admin/recent-issues', { params: { limit: 4 } });
+            setRecentIssues(Array.isArray(response.data) ? response.data : []);
+        } catch (err) {
+            console.error('Son bildirimler yüklenemedi:', err);
+            setIssuesError('Son altyapı bildirimleri yüklenirken bir hata oluştu.');
+            setRecentIssues([]);
+        } finally {
+            setIssuesLoading(false);
+        }
+    }, []);
+
     const refreshDashboard = useCallback(async () => {
-        await Promise.all([fetchStats(), fetchSystemLogs()]);
-    }, [fetchStats, fetchSystemLogs]);
+        await Promise.all([fetchStats(), fetchSystemLogs(), fetchRecentIssues()]);
+    }, [fetchStats, fetchSystemLogs, fetchRecentIssues]);
 
     useEffect(() => {
         refreshDashboard();
     }, [refreshDashboard]);
 
-    const statCards = stats
+    const statCards = loading && !stats
+        ? [
+              { id: 'SYS-001', label: 'AKTİF UYARILAR', value: '—', sub: 'Yükleniyor...', accent: 'red', loading: true },
+              { id: 'SYS-002', label: 'SİSTEM SAĞLIĞI', value: '—', sub: 'Yükleniyor...', accent: 'blue', loading: true },
+              { id: 'SYS-003', label: 'SAHA EKİPLERİ', value: '—', sub: 'Yükleniyor...', accent: 'blue', loading: true },
+              { id: 'SYS-004', label: 'BEKLEYEN GÖREVLER', value: '—', sub: 'Yükleniyor...', accent: 'navy', loading: true },
+          ]
+        : stats
         ? [
               {
                   id: 'SYS-001',
                   label: 'AKTİF UYARILAR',
-                  value: String(stats.urgentAlerts),
+                  value: String(stats.urgentAlerts ?? 0),
                   sub: 'Kritik öncelikli açık bildirim',
-                  footer: `${stats.pending} beklemede`,
+                  footer: `${stats.pending ?? 0} beklemede`,
                   footerType: stats.urgentAlerts > 0 ? 'trend-up' : '',
                   accent: 'red',
               },
               {
                   id: 'SYS-002',
                   label: 'SİSTEM SAĞLIĞI',
-                  value: `${stats.systemHealth}%`,
+                  value: `${stats.systemHealth ?? 0}%`,
                   sub: 'Çözüm oranı',
-                  progress: stats.systemHealth,
+                  progress: stats.systemHealth ?? 0,
                   accent: 'blue',
               },
               {
                   id: 'SYS-003',
                   label: 'SAHA EKİPLERİ',
-                  value: String(stats.fieldTeams.total),
-                  sub: `${stats.fieldTeams.available} müsait · ${stats.fieldTeams.busy} meşgul`,
-                  avatars: stats.fieldTeams.total > 0,
+                  value: String(stats.fieldTeams?.total ?? 0),
+                  sub: `${stats.fieldTeams?.available ?? 0} müsait · ${stats.fieldTeams?.busy ?? 0} meşgul`,
+                  avatars: (stats.fieldTeams?.total ?? 0) > 0,
                   accent: 'blue',
               },
               {
                   id: 'SYS-004',
                   label: 'BEKLEYEN GÖREVLER',
-                  value: String(stats.pendingTasks),
+                  value: String(stats.pendingTasks ?? 0),
                   sub: 'Açık / devam eden işler',
-                  footer: `${stats.inReview} saha operasyonunda`,
+                  footer: `${stats.inReview ?? 0} saha operasyonunda`,
                   accent: 'navy',
               },
           ]
         : [];
-
-    const recentIssues = stats?.recentIssues || [];
 
     return (
         <div className="superadmin-home">
@@ -148,11 +173,16 @@ export default function SuperAdminDashboardHome() {
             {error && <p className="superadmin-home-error">{error}</p>}
 
             <div className="superadmin-home-stats">
-                {loading ? (
-                    <div className="superadmin-home-loading">Sistem bilgileri yükleniyor...</div>
+                {statCards.length === 0 && !loading ? (
+                    <div className="superadmin-home-loading">Sistem bilgileri yüklenemedi.</div>
                 ) : (
                     statCards.map((card) => (
-                        <div key={card.id} className={`superadmin-home-stat superadmin-home-stat--${card.accent}`}>
+                        <div
+                            key={card.id}
+                            className={`superadmin-home-stat superadmin-home-stat--${card.accent}${
+                                card.loading ? ' superadmin-home-stat--loading' : ''
+                            }`}
+                        >
                             <div className="superadmin-home-stat-top">
                                 <span className="superadmin-home-stat-label">{card.label}</span>
                                 <span className="superadmin-home-stat-id">{card.id}</span>
@@ -166,7 +196,7 @@ export default function SuperAdminDashboardHome() {
                                     <div style={{ width: `${card.progress}%` }} />
                                 </div>
                             )}
-                            {card.avatars && stats.fieldTeams.total > 0 && (
+                            {card.avatars && stats?.fieldTeams?.total > 0 && (
                                 <div className="superadmin-home-avatars">
                                     <span>P</span>
                                     <span>S</span>
@@ -201,50 +231,63 @@ export default function SuperAdminDashboardHome() {
                 <div className="superadmin-home-card">
                     <div className="superadmin-home-card-header">
                         <h3>Sistem Aktivite Logları</h3>
-                            <button
-                                type="button"
-                                className="superadmin-home-refresh"
-                                aria-label="Yenile"
-                                onClick={refreshDashboard}
-                            >
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                                    <polyline points="23 4 23 10 17 10" />
-                                    <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
-                                </svg>
-                            </button>
-                        </div>
-                        {logsError && <div className="superadmin-home-empty">{logsError}</div>}
-                        {logsLoading ? (
-                            <div className="superadmin-home-empty">Loglar yükleniyor...</div>
-                        ) : activityLogs.length === 0 ? (
-                            <div className="superadmin-home-empty">Henüz sistem logu bulunmuyor.</div>
-                        ) : (
-                            <ul className="superadmin-home-activity">
-                                {activityLogs.map((log) => (
-                                    <li key={log.id}>
-                                        <span className={`dot ${LOG_LEVEL_DOT[log.level] || 'blue'}`} />
-                                        <div>
-                                            <strong>{log.message}</strong>
-                                            <span>
-                                                {LOG_LEVEL_LABEL[log.level] || log.level.toUpperCase()} ·{' '}
-                                                {formatTimeAgo(log.createdAt)}
-                                                {log.ipAddress ? ` · ${log.ipAddress}` : ''}
-                                            </span>
-                                        </div>
-                                    </li>
-                                ))}
-                            </ul>
-                        )}
+                        <button
+                            type="button"
+                            className="superadmin-home-refresh"
+                            aria-label="Logları yenile"
+                            onClick={fetchSystemLogs}
+                            disabled={logsLoading}
+                        >
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                                <polyline points="23 4 23 10 17 10" />
+                                <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+                            </svg>
+                        </button>
+                    </div>
+                    {logsError && <div className="superadmin-home-empty">{logsError}</div>}
+                    {logsLoading ? (
+                        <div className="superadmin-home-empty">Loglar yükleniyor...</div>
+                    ) : activityLogs.length === 0 ? (
+                        <div className="superadmin-home-empty">Henüz sistem logu bulunmuyor.</div>
+                    ) : (
+                        <ul className="superadmin-home-activity">
+                            {activityLogs.map((log) => (
+                                <li key={log.id}>
+                                    <span className={`dot ${LOG_LEVEL_DOT[log.level] || 'blue'}`} />
+                                    <div>
+                                        <strong>{log.message}</strong>
+                                        <span>
+                                            {LOG_LEVEL_LABEL[log.level] || log.level.toUpperCase()} ·{' '}
+                                            {formatTimeAgo(log.createdAt)}
+                                            {log.ipAddress ? ` · ${log.ipAddress}` : ''}
+                                        </span>
+                                    </div>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
                 </div>
             </div>
 
             <div className="superadmin-home-card">
                 <div className="superadmin-home-card-header">
                     <h3>Son Altyapı Bildirimleri</h3>
-                    <span className="superadmin-home-stat-id">{recentIssues.length} kayıt</span>
+                    <button
+                        type="button"
+                        className="superadmin-home-refresh"
+                        aria-label="Bildirimleri yenile"
+                        onClick={fetchRecentIssues}
+                        disabled={issuesLoading}
+                    >
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                            <polyline points="23 4 23 10 17 10" />
+                            <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+                        </svg>
+                    </button>
                 </div>
                 <div className="superadmin-home-table-wrap">
-                    {loading ? (
+                    {issuesError && <div className="superadmin-home-empty">{issuesError}</div>}
+                    {issuesLoading ? (
                         <div className="superadmin-home-empty">Bildirimler yükleniyor...</div>
                     ) : recentIssues.length === 0 ? (
                         <div className="superadmin-home-empty">Henüz bildirim kaydı yok.</div>
@@ -269,8 +312,8 @@ export default function SuperAdminDashboardHome() {
                                     return (
                                         <tr key={issue.id}>
                                             <td className="mono">SM-{issue.id}</td>
-                                            <td>{issue.Category?.name || 'Genel'}</td>
-                                            <td className="muted">{issue.adressText}</td>
+                                            <td>{resolveIssueCategoryName(issue)}</td>
+                                            <td className="muted">{issue.adressText || '—'}</td>
                                             <td>
                                                 <span className={`superadmin-home-pill ${variant}`}>
                                                     {ISSUE_STATUS_LABELS[issue.status] || issue.status}

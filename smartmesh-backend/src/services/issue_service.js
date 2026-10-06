@@ -2,6 +2,46 @@ const { User, Issue, Category, SystemLog, sequelize } = require('../models');
 const { Op } = require('sequelize'); // Op operatörleri için gerekli
 const userService = require('./user_service');
 const smartMeshAi = require('./smartmesh_ai_client');
+const notificationService = require('./notification_service');
+const { findSimilarOpenIssue, raisePriority } = require('./duplicate_detector');
+
+const CATEGORY_ALIASES = [
+    { needles: ['temizlik', 'çöp', 'cop', 'atık', 'atik'], fragments: ['temizlik', 'çöp', 'cop', 'atık', 'atik'] },
+    { needles: ['elektrik', 'lamba', 'aydınlatma', 'aydinlatma'], fragments: ['elektrik', 'lamba', 'aydınlatma', 'aydinlatma'] },
+    { needles: ['yol', 'kaldırım', 'kaldirim', 'ulaşım', 'ulasim', 'asfalt'], fragments: ['yol', 'kaldırım', 'kaldirim', 'ulaşım', 'ulasim', 'asfalt'] },
+    { needles: ['park', 'bahçe', 'bahce'], fragments: ['park', 'bahçe', 'bahce'] },
+    { needles: ['kanalizasyon', 'su &', 'su ve'], fragments: ['kanalizasyon'] },
+];
+
+function foldCategoryName(value) {
+    return String(value || '').trim().toLocaleLowerCase('tr-TR');
+}
+
+async function resolveCategoryId(aiCategory) {
+    const name = String(aiCategory || '').trim();
+    const normalized = foldCategoryName(name);
+    if (!name || normalized === 'belirsiz' || normalized === 'genel') {
+        return null;
+    }
+
+    const categories = await Category.findAll({ attributes: ['id', 'name'] });
+    const exact = categories.find((category) => foldCategoryName(category.name) === normalized);
+    if (exact) return exact.id;
+
+    const alias = CATEGORY_ALIASES.find((item) => item.needles.some((needle) => normalized.includes(needle)));
+    if (alias) {
+        const hit = categories.find((category) =>
+            alias.fragments.some((fragment) => foldCategoryName(category.name).includes(fragment))
+        );
+        if (hit) return hit.id;
+    }
+
+    const [created] = await Category.findOrCreate({
+        where: { name },
+        defaults: { description: 'Bildirim analizinden gelen kategori' },
+    });
+    return created.id;
+}
 
 class IssueService {
     // Yeni arıza kaydı (imageUrl desteğiyle güncellendi)
@@ -17,6 +57,8 @@ class IssueService {
             coordinates: [parseFloat(longitude), parseFloat(latitude)],
         };
 
+        const similar = await findSimilarOpenIssue({ title, description, latitude, longitude });
+
         const issue = await Issue.create({
             title,
             description,
@@ -24,6 +66,8 @@ class IssueService {
             adressText,
             photoUrl,
             location: pointLocation,
+            duplicateOfId: similar?.issue?.id || null,
+            supportCount: 1,
             ...(categoryId ? { categoryId } : {}),
         });
 
@@ -38,22 +82,45 @@ class IssueService {
         });
 
         if (aiResult) {
+            const aiCategory = aiResult.aiCategory || aiResult.category || 'Belirsiz';
+            const aiPriority = aiResult.aiPriority || aiResult.priority || 'medium';
+
             const updatePayload = {
-                aiCategory: aiResult.aiCategory,
-                aiPriority: aiResult.aiPriority,
+                aiCategory,
+                aiPriority,
             };
 
-            if (aiResult.categoryId) {
-                updatePayload.categoryId = aiResult.categoryId;
+            const linkedCategoryId = aiResult.categoryId || await resolveCategoryId(aiCategory);
+            if (linkedCategoryId) {
+                updatePayload.categoryId = linkedCategoryId;
             }
 
             await issue.update(updatePayload);
         } else {
-            console.warn('[IssueService] SmartMesh AI yanıt vermedi; bildirim kategori/öncelik bekliyor.');
+            console.warn('[IssueService] SmartMesh AI yanıt vermedi; smartmesh-ai servisinin çalıştığından emin olun (port 8001).');
             await issue.update({
                 aiCategory: 'Belirsiz',
                 aiPriority: 'medium',
             });
+        }
+
+        let duplicate = null;
+        if (similar?.issue) {
+            const nextCount = Number(similar.issue.supportCount || 1) + 1;
+            const previousPriority = similar.issue.aiPriority;
+            const nextPriority = raisePriority(previousPriority, nextCount);
+            await similar.issue.update({
+                supportCount: nextCount,
+                aiPriority: nextPriority,
+            });
+            duplicate = {
+                matchedIssueId: similar.issue.id,
+                code: `SM-${similar.issue.id}`,
+                supportCount: nextCount,
+                similarity: Math.round(similar.score * 100),
+                priority: nextPriority,
+                priorityRaised: nextPriority !== previousPriority,
+            };
         }
 
         await issue.reload();
@@ -66,9 +133,21 @@ class IssueService {
             message: `Yeni bildirim oluşturuldu: SM-${issue.id} (${citizen?.name || 'Vatandaş'}) — ${smartMeshAi.NAME}: ${issue.aiCategory}, öncelik ${priorityLabel}`,
         });
 
-        return Issue.findByPk(issue.id, {
+        try {
+            await notificationService.onIssueCreated(issue, citizen);
+        } catch (err) {
+            console.warn('[IssueService] Bildirim gönderilemedi:', err.message);
+        }
+
+        const enrichedIssue = await Issue.findByPk(issue.id, {
             include: [{ model: Category, attributes: ['id', 'name'] }],
         });
+
+        return {
+            issue: enrichedIssue,
+            aiMeta: aiResult,
+            duplicate,
+        };
     }
 
     // Tüm arıza kayıtlarını filtreleme desteği ile listeleyen fonksiyon
@@ -91,6 +170,8 @@ class IssueService {
         if (assignedWorkerId) {
             whereCondition.assignedWorkerId = assignedWorkerId;
         }
+
+        whereCondition.duplicateOfId = { [Op.is]: null };
 
         if (search && search.trim()) {
             const term = search.trim();
@@ -229,6 +310,12 @@ class IssueService {
             level: 'info',
             message: `SM-${issue.id} bildirimi ${worker.name} personeline${assigner ? ` ${assigner.name} tarafından` : ''} atandı.`,
         });
+
+        try {
+            await notificationService.onIssueAssigned(issue, worker, assigner);
+        } catch (err) {
+            console.warn('[IssueService] Bildirim gönderilemedi:', err.message);
+        }
 
         await userService.syncWorkerStatus(assignedWorkerId);
         
@@ -452,6 +539,12 @@ class IssueService {
             message: `SM-${issueId} görevi ${worker?.name || 'Personel'} tarafından işleme alındı.`,
         });
 
+        try {
+            await notificationService.onIssueInProgress(issue, worker);
+        } catch (err) {
+            console.warn('[IssueService] Bildirim gönderilemedi:', err.message);
+        }
+
         await userService.syncWorkerStatus(workerId);
 
         return await this.getIssueById(issueId);
@@ -484,6 +577,12 @@ class IssueService {
             level: 'info',
             message: `SM-${issueId} görevi ${worker?.name || 'Personel'} tarafından tamamlandı.`,
         });
+
+        try {
+            await notificationService.onIssueResolved(issue, worker);
+        } catch (err) {
+            console.warn('[IssueService] Bildirim gönderilemedi:', err.message);
+        }
 
         await userService.syncWorkerStatus(workerId);
 

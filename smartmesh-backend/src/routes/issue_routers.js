@@ -10,6 +10,7 @@ router.get('/my/stats', verifyToken, issueController.getMyIssueStats);
 router.get('/my', verifyToken, issueController.getMyIssues);
 router.get('/admin/stats', verifyToken, verifyRole('admin', 'super_admin'), issueController.getAdminIssueStats);
 router.get('/super-admin/stats', verifyToken, verifyRole('super_admin'), issueController.getSuperAdminStats);
+router.get('/super-admin/recent-issues', verifyToken, verifyRole('super_admin'), issueController.getSuperAdminRecentIssues);
 router.get('/:id/navigation', verifyToken, verifyRole('worker', 'admin', 'super_admin'), issueController.getIssueNavigation);
 router.get('/:id', issueController.getIssueById);
 

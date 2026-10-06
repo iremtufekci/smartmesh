@@ -56,6 +56,15 @@ const Issue = sequelize.define('Issue', {
         type: DataTypes.INTEGER,
         allowNull: true,
     },
+    duplicateOfId: {
+        type: DataTypes.INTEGER,
+        allowNull: true,
+    },
+    supportCount: {
+        type: DataTypes.INTEGER,
+        allowNull: false,
+        defaultValue: 1,
+    },
     adressText: {
         type: DataTypes.TEXT,
         allowNull: false

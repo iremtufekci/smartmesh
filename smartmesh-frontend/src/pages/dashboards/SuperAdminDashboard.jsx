@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import DashboardNavbar from '../../components/citizen/DashboardNavbar';
 import DashboardFooter from '../../components/citizen/DashboardFooter';
+import DashboardNavbar from '../../components/citizen/DashboardNavbar';
 import SuperAdminDashboardHome from './SuperAdminDashboardHome';
 import SuperAdminAdmins from './SuperAdminAdmins';
 import SuperAdminAdminDetail from './SuperAdminAdminDetail';
@@ -107,7 +107,6 @@ export default function SuperAdminDashboard() {
                 {currentView === 'logs' && <SuperAdminLogs />}
                 {currentView === 'settings' && <SuperAdminSettings />}
             </main>
-
             <DashboardFooter />
         </div>
     );

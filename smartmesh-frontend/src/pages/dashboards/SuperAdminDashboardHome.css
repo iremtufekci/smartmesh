@@ -158,6 +158,7 @@
 .superadmin-home-stat--red { border-top-color: #ef4444; }
 .superadmin-home-stat--blue { border-top-color: #3b82f6; }
 .superadmin-home-stat--navy { border-top-color: #1e3a8a; }
+.superadmin-home-stat--loading { opacity: 0.72; }
 
 .superadmin-home-stat-top {
     display: flex;

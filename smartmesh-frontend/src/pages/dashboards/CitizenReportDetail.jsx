@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import API from '../../services/api';
 import { getUploadUrl } from '../../utils/media';
+import { resolveIssueCategoryName } from '../../utils/issueCategory';
 import './CitizenReportDetail.css';
 
 const STATUS_META = {
@@ -191,7 +192,7 @@ export default function CitizenReportDetail({ issueId, onBack }) {
                         <div className="details-grid-info">
                             <div>
                                 <span className="info-label">Kategori</span>
-                                <p className="info-val">{issue.Category?.name || 'Genel'}</p>
+                                <p className="info-val">{resolveIssueCategoryName(issue)}</p>
                             </div>
                             <div>
                                 <span className="info-label">Önem Derecesi</span>

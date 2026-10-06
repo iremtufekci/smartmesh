@@ -24,38 +24,26 @@ export function normalizePhone(value) {
     const digits = String(value || '').replace(/\D/g, '');
 
     if (digits.length === 10 && digits.startsWith('5')) {
-        return digits;
+        return `0${digits}`;
     }
 
     if (digits.length === 11 && digits.startsWith('05')) {
-        return digits.slice(1);
-    }
-
-    if (digits.length === 12 && digits.startsWith('905')) {
-        return digits.slice(2);
-    }
-
-    return digits;
-}
-
-export function formatPhoneForApi(value) {
-    const digits = normalizePhone(value);
-
-    if (digits.length === 10 && digits.startsWith('5')) {
         return digits;
     }
 
-    return digits;
+    if (digits.length === 12 && digits.startsWith('905')) {
+        return `0${digits.slice(2)}`;
+    }
+
+    return null;
+}
+
+export function formatPhoneForApi(value) {
+    return normalizePhone(value);
 }
 
 export function isValidTurkishPhone(value) {
-    const digits = String(value || '').replace(/\D/g, '');
-
-    return (
-        (digits.length === 10 && digits.startsWith('5')) ||
-        (digits.length === 11 && digits.startsWith('05')) ||
-        (digits.length === 12 && digits.startsWith('905'))
-    );
+    return normalizePhone(value) !== null;
 }
 
 export function formatPhoneDisplay(value) {

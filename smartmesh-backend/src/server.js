@@ -54,6 +54,11 @@ async function seedSystemArchitectureSettings() {
     await systemSettingsService.ensureDefaults();
 }
 
+async function seedSystemOperationalSettings() {
+    const systemOperationalSettingsService = require('./services/system_operational_settings_service');
+    await systemOperationalSettingsService.ensureDefaults();
+}
+
 async function seedPortalIdentitySettings() {
     const portalIdentityService = require('./services/portal_identity_service');
     await portalIdentityService.ensureDefaults();
@@ -84,9 +89,42 @@ async function ensureSuperAdminFromEnv() {
     console.log(`Süper admin hesabı .env üzerinden hazır: ${config.email}`);
 }
 
+async function ensureDemoCitizenFromEnv() {
+    const demoCitizenService = require('./services/demo_citizen_service');
+    const user = await demoCitizenService.ensureDemoCitizenUser();
+    console.log(`Mobil demo vatandas hazir: ${user.email}`);
+}
+
+async function ensureDemoWorkerFromEnv() {
+    const demoWorkerService = require('./services/demo_worker_service');
+    const user = await demoWorkerService.ensureDemoWorkerUser();
+    console.log(`Mobil demo saha personeli hazir: ${user.email}`);
+}
+
 async function setupPgRouting() {
     const pgroutingService = require('./services/pgrouting_service');
     await pgroutingService.ensureRoadNetwork();
+}
+
+async function checkSmartMeshAiHealth() {
+    const aiUrl = (process.env.SMARTMESH_AI_URL || 'http://localhost:8001').replace(/\/$/, '');
+
+    try {
+        const response = await fetch(`${aiUrl}/api/v1/health`);
+        if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+        }
+        const data = await response.json();
+        if (data.groqConfigured) {
+            console.log(`SmartMesh AI hazir (${aiUrl}) — Groq kategorizasyon aktif.`);
+        } else {
+            console.warn('SmartMesh AI calisiyor ama GROQ_API_KEY eksik. Bildirimler Belirsiz olarak kaydedilir.');
+        }
+    } catch {
+        console.warn('SmartMesh AI servisine ulasilamadi:', aiUrl);
+        console.warn('Bildirimler "Belirsiz" kategorisi alir. Baslatmak icin:');
+        console.warn('  cd smartmesh-ai && python -m uvicorn app.main:app --host 0.0.0.0 --port 8001');
+    }
 }
 
 sequelize.sync()
@@ -95,13 +133,18 @@ sequelize.sync()
         await seedDefaultCategories();
         await seedSystemLogsIfEmpty();
         await seedSystemArchitectureSettings();
+        await seedSystemOperationalSettings();
         await seedPortalIdentitySettings();
         await ensureSuperAdminFromEnv();
+        await ensureDemoCitizenFromEnv();
+        await ensureDemoWorkerFromEnv();
         await syncAllWorkerStatuses();
         await setupPgRouting();
+        await checkSmartMeshAiHealth();
 
-        app.listen(PORT, () => {
-            console.log(`Sunucu ${PORT} portunda başarıyla çalışıyor...`);
+        app.listen(PORT, '0.0.0.0', () => {
+            console.log(`Sunucu ${PORT} portunda calisiyor (http://localhost:${PORT}/api)`);
+            console.log(`Mobil cihaz icin: http://<bilgisayar-ip>:${PORT}/api`);
         });
     })
     .catch(err => {

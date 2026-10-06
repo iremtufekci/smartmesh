@@ -13,6 +13,8 @@ def health():
         "status": "ok",
         "service": config.NAME,
         "provider": config.PROVIDER,
+        "textProvider": "groq",
+        "visionProvider": "groq",
         "groqConfigured": bool(config.GROQ_API_KEY),
     }
 
@@ -24,7 +26,7 @@ def analyze_issue_endpoint(payload: AnalyzeIssueRequest):
     if not result:
         raise HTTPException(
             status_code=503,
-            detail="SmartMesh AI analizi şu an yapılamıyor. Groq yapılandırmasını kontrol edin.",
+            detail="SmartMesh AI analizi şu an yapılamıyor. Groq anahtarını ve servisin çalıştığını kontrol edin.",
         )
 
     return result

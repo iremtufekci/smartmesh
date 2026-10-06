@@ -37,7 +37,7 @@ exports.createIssue = async (req, res, next) => {
             issueData.categoryId = categoryId;
         }
 
-        const newIssue = await issueService.createIssue(issueData, req.file);
+        const { issue: newIssue, aiMeta, duplicate } = await issueService.createIssue(issueData, req.file);
 
         const priorityLabels = { low: 'Düşük', medium: 'Orta', high: 'Yüksek' };
 
@@ -45,11 +45,14 @@ exports.createIssue = async (req, res, next) => {
             mesaj: 'Arıza başarıyla oluşturuldu!',
             issue: newIssue,
             smartMeshAi: {
-                source: 'SmartMesh AI',
+                source: aiMeta?.source || 'SmartMesh AI',
+                engine: aiMeta?.engine || 'groq',
                 category: newIssue.aiCategory,
                 priority: newIssue.aiPriority,
                 priorityLabel: priorityLabels[newIssue.aiPriority] || 'Orta',
+                reason: aiMeta?.reason || null,
             },
+            duplicate,
         });
     } catch (error) {
         next(error);
@@ -156,6 +159,16 @@ exports.getSuperAdminStats = async (req, res, next) => {
     try {
         const stats = await issueService.getSuperAdminStats();
         res.status(200).json(stats);
+    } catch (error) {
+        next(error);
+    }
+};
+
+exports.getSuperAdminRecentIssues = async (req, res, next) => {
+    try {
+        const limit = Math.min(Math.max(Number(req.query.limit) || 4, 1), 20);
+        const issues = await issueService.getRecentIssues(limit);
+        res.status(200).json(issues);
     } catch (error) {
         next(error);
     }

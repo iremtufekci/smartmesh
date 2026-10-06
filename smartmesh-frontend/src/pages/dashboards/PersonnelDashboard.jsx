@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import DashboardNavbar from '../../components/citizen/DashboardNavbar';
 import DashboardFooter from '../../components/citizen/DashboardFooter';
+import DashboardNavbar from '../../components/citizen/DashboardNavbar';
 import PersonnelDashboardHome from './PersonnelDashboardHome';
 import PersonnelTasks from './PersonnelTasks';
 import PersonnelTaskDetail from './PersonnelTaskDetail';
@@ -84,7 +84,6 @@ export default function PersonnelDashboard() {
                 )}
                 {currentView === 'settings' && <PersonnelSettings userName={userName} />}
             </main>
-
             <DashboardFooter />
         </div>
     );

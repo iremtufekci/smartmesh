@@ -6,7 +6,7 @@ import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png';
 import markerShadow from 'leaflet/dist/images/marker-shadow.png';
 import './MapPickerModal.css';
 
-const DEFAULT_CENTER = { lat: 39.9334, lng: 32.8597 };
+const DEFAULT_CENTER = { lat: 41.2867, lng: 36.33 };
 
 delete L.Icon.Default.prototype._getIconUrl;
 L.Icon.Default.mergeOptions({
@@ -91,7 +91,7 @@ export default function MapPickerModal({ isOpen, onClose, onConfirm, initialPosi
                         ×
                     </button>
                 </div>
-                <p className="map-modal-hint">Haritada sorunun bulunduğu noktaya tıklayın.</p>
+                <p className="map-modal-hint">Samsun haritasında sorunun bulunduğu noktaya tıklayın.</p>
                 {selectedPosition && (
                     <p className="map-modal-coords">
                         📍 {selectedPosition.lat.toFixed(6)}° N, {selectedPosition.lng.toFixed(6)}° E

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import API from '../../services/api';
+import CitizenIssueMap from '../../components/citizen/CitizenIssueMap';
 import './AdminDashboard.css';
 
 const CATEGORY_COLORS = ['#3b82f6', '#ef4444', '#eab308', '#22c55e', '#8b5cf6', '#f97316', '#06b6d4', '#94a3b8'];
@@ -55,7 +56,7 @@ const mapRecentIssue = (issue) => {
     };
 };
 
-export default function AdminDashboardHome() {
+export default function AdminDashboardHome({ onOpenIssue }) {
     const [stats, setStats] = useState({
         pending: 0,
         inReview: 0,
@@ -67,6 +68,7 @@ export default function AdminDashboardHome() {
     });
     const [statsLoading, setStatsLoading] = useState(true);
     const [statsError, setStatsError] = useState('');
+    const [issues, setIssues] = useState([]);
 
     useEffect(() => {
         const fetchStats = async () => {
@@ -84,7 +86,20 @@ export default function AdminDashboardHome() {
             }
         };
 
+        const fetchIssues = async () => {
+            try {
+                const response = await API.get('/issues');
+                setIssues(Array.isArray(response.data) ? response.data : []);
+            } catch (error) {
+                console.error('Harita sorunları yüklenemedi:', error);
+                setIssues([]);
+            }
+        };
+
         fetchStats();
+        fetchIssues();
+        const poll = setInterval(fetchIssues, 12000);
+        return () => clearInterval(poll);
     }, []);
 
     const statCards = useMemo(
@@ -164,6 +179,8 @@ export default function AdminDashboardHome() {
                     </div>
                 ))}
             </div>
+
+            <CitizenIssueMap issues={issues} onSelect={onOpenIssue} />
 
             <div className="admin-middle-row">
                 <div className="admin-card admin-chart-card">

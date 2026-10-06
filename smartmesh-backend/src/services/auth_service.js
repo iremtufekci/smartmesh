@@ -3,6 +3,8 @@ const jwt = require('jsonwebtoken');
 const { User, SystemLog } = require('../models');
 const { validateRegisterPayload } = require('../utils/register_validation');
 const superAdminService = require('./super_admin_service');
+const demoCitizenService = require('./demo_citizen_service');
+const demoWorkerService = require('./demo_worker_service');
 
 class  AuthService {
     async issueLoginToken(user) {
@@ -161,7 +163,46 @@ class  AuthService {
             };
         }
 
-        const user = await User.findOne({ where: { role } });
+        if (role === 'citizen') {
+            const user = await demoCitizenService.ensureDemoCitizenUser();
+            const token = await this.issueLoginToken(user);
+            await user.update({ lastLoginAt: new Date() });
+
+            return {
+                message: 'Test girişi başarılı!',
+                token,
+                user: {
+                    id: user.id,
+                    name: user.name,
+                    email: user.email,
+                    phone: user.phone,
+                    role: user.role,
+                },
+            };
+        }
+
+        if (role === 'worker') {
+            const user = await demoWorkerService.getTestWorkerUser();
+            const token = await this.issueLoginToken(user);
+            await user.update({ lastLoginAt: new Date() });
+
+            return {
+                message: 'Test girişi başarılı!',
+                token,
+                user: {
+                    id: user.id,
+                    name: user.name,
+                    email: user.email,
+                    phone: user.phone,
+                    role: user.role,
+                },
+            };
+        }
+
+        const user = await User.findOne({
+            where: { role, accountStatus: 'active' },
+            order: [['id', 'ASC']],
+        });
         
         if (!user) {
             throw new Error(`Veritabanında '${role}' rolüne sahip kullanıcı bulunamadı.`);

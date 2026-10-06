@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import API from '../../services/api';
+import { resolveIssueCategoryName } from '../../utils/issueCategory';
 import './CitizenRequests.css';
 
 const STATUS_FILTERS = ['Tümü', 'İşlemde', 'Tamamlandı', 'İptal Edildi'];
@@ -35,7 +36,7 @@ const mapIssueToRequest = (issue) => {
         status: statusInfo.label,
         statusVariant: statusInfo.variant,
         backendStatus: issue.status,
-        category: issue.Category?.name || 'Genel',
+        category: resolveIssueCategoryName(issue),
         categoryId: issue.categoryId,
         date: formatDate(issue.createdAt),
         title: issue.title,

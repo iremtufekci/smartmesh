@@ -1,4 +1,4 @@
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import { PortalIdentityProvider } from './context/PortalIdentityContext';
 import Login from './pages/auth/Login';
 import Register from './pages/auth/Register';
@@ -7,6 +7,7 @@ import SuperAdminDashboard from './pages/dashboards/SuperAdminDashboard';
 import AdminDashboard from './pages/dashboards/AdminDashboard';
 import PersonnelDashboard from './pages/dashboards/PersonnelDashboard';
 import CitizenDashboard from './pages/dashboards/CitizenDashboard';
+import PublicIssues from './pages/public/PublicIssues';
 import './App.css';
 
 function App() {
@@ -14,8 +15,7 @@ function App() {
     <PortalIdentityProvider>
       <Router>
         <Routes>
-        {/* Uygulama ilk açıldığında direkt Login sayfasına yönlendirir */}
-        <Route path="/" element={<Navigate to="/login" replace />} />
+        <Route path="/" element={<PublicIssues />} />
         
         {/* Kimlik Doğrulama Rotaları */}
         <Route path="/login" element={<Login />} />

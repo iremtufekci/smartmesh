@@ -27,12 +27,15 @@ app.use(helmet({
 }));
 
 // 2. Rate Limiting (Aynı IP'den kısa sürede çok fazla istek atılmasını engeller)
+const isProduction = process.env.NODE_ENV === 'production';
 const limiter = rateLimit({
-    windowMs: 15 * 60 * 1000, // 15 dakika
-    max: 100, // Her IP için 15 dakikada maksimum 100 istek
-    message: { success: false, hata: 'Çok fazla istek gönderildi, lütfen daha sonra tekrar deneyin.' }
+    windowMs: 15 * 60 * 1000,
+    max: isProduction ? 200 : 2000,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { success: false, hata: 'Çok fazla istek gönderildi, lütfen daha sonra tekrar deneyin.' },
 });
-app.use('/api/', limiter); // Sadece /api rotaları için sınırlandırma uygula
+app.use('/api/', limiter);
 
 // Middleware'ler
 const requestLogger = require('./middlewares/logger_middleware');
@@ -55,6 +58,7 @@ const categoryRoutes = require('./routes/category_routers');
 const systemLogRoutes = require('./routes/system_log_routers');
 const systemRoutes = require('./routes/system_routers');
 const apiRequestLogRoutes = require('./routes/api_request_log_routers');
+const notificationRoutes = require('./routes/notification_routers');
 
 // Rotaları API Uç Noktalarına Bağla
 app.use('/api/auth', authRoutes);
@@ -64,10 +68,15 @@ app.use('/api/categories', categoryRoutes);
 app.use('/api/system-logs', systemLogRoutes);
 app.use('/api/system', systemRoutes);
 app.use('/api/api-logs', apiRequestLogRoutes);
+app.use('/api/notifications', notificationRoutes);
 
 // Test Rotası
 app.get('/', (req, res) => {
     res.send('Belediye Arıza Takip Sistemi API Çalışıyor!');
+});
+
+app.get('/api/health', (req, res) => {
+    res.status(200).json({ ok: true, service: 'smartmesh-backend' });
 });
 
 // Bulunamayan rotalar için 404 middleware (Hata yakalayıcıdan hemen önce olmalı)

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import DashboardNavbar from '../../components/citizen/DashboardNavbar';
 import DashboardFooter from '../../components/citizen/DashboardFooter';
+import DashboardNavbar from '../../components/citizen/DashboardNavbar';
 import API from '../../services/api';
 import AdminDashboardHome from './AdminDashboardHome';
 import AdminReports from './AdminReports';
@@ -19,6 +19,7 @@ export const ADMIN_NAV = [
 export default function AdminDashboard() {
     const navigate = useNavigate();
     const [currentView, setCurrentView] = useState('dashboard');
+    const [openedReportId, setOpenedReportId] = useState(null);
     const [userName, setUserName] = useState(() => localStorage.getItem('userName') || 'Admin');
 
     useEffect(() => {
@@ -56,8 +57,15 @@ export default function AdminDashboard() {
             />
 
             <main className="admin-content">
-                {currentView === 'dashboard' && <AdminDashboardHome />}
-                {currentView === 'reports' && <AdminReports />}
+                {currentView === 'dashboard' && (
+                    <AdminDashboardHome
+                        onOpenIssue={(issueId) => {
+                            setOpenedReportId(issueId);
+                            setCurrentView('reports');
+                        }}
+                    />
+                )}
+                {currentView === 'reports' && <AdminReports initialIssueId={openedReportId} />}
                 {currentView === 'personnel' && <AdminPersonnel />}
                 {currentView === 'settings' && (
                     <AdminSettings onProfileUpdate={setUserName} />
@@ -72,7 +80,6 @@ export default function AdminDashboard() {
                     </div>
                 )}
             </main>
-
             <DashboardFooter />
         </div>
     );

@@ -26,3 +26,4 @@ class AnalyzeIssueResponse(BaseModel):
     reason: str = ""
     aiCategory: str
     aiPriority: str
+    confidence: float | None = None

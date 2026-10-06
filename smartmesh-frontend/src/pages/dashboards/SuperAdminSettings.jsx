@@ -32,6 +32,10 @@ export default function SuperAdminSettings() {    const {
     const [logoUploadLoading, setLogoUploadLoading] = useState(false);
     const [logoUploadError, setLogoUploadError] = useState('');
 
+    const [logArchivePolicy, setLogArchivePolicy] = useState('KVKK/GDPR');
+    const [sensitiveDataMasking, setSensitiveDataMasking] = useState(true);
+    const [autoBackupTime, setAutoBackupTime] = useState('04:00');
+
     useEffect(() => {
         setAppTitle(globalAppTitle);
         setThemeColors(globalThemeColors);
@@ -42,14 +46,22 @@ export default function SuperAdminSettings() {    const {
         setArchitectureError('');
 
         try {
-            const response = await API.get('/system/settings/architecture');
-            const { settings, clusterHealth: health } = response.data;
+            const [architectureResponse, operationalResponse] = await Promise.all([
+                API.get('/system/settings/architecture'),
+                API.get('/system/settings/operational'),
+            ]);
+
+            const { settings, clusterHealth: health } = architectureResponse.data;
+            const compliance = operationalResponse.data.compliance || {};
 
             setSyncInterval(settings.syncIntervalSeconds);
             setLatencyThreshold(String(settings.latencyThresholdMs));
             setLoadBalancing(settings.loadBalancingStrategy);
             setDbOptimizationMode(settings.dbOptimizationMode);
             setClusterHealth(health);
+            setLogArchivePolicy(compliance.logArchivePolicy || 'KVKK/GDPR');
+            setSensitiveDataMasking(compliance.sensitiveDataMasking !== false);
+            setAutoBackupTime(compliance.autoBackupTime || '04:00');
         } catch (err) {
             console.error('Mimari ayarlar yüklenemedi:', err);
             setArchitectureError('Sistem mimarisi ayarları yüklenirken bir hata oluştu.');
@@ -68,7 +80,7 @@ export default function SuperAdminSettings() {    const {
         setSaveError('');
 
         try {
-            const [architectureResponse, portalResponse] = await Promise.all([
+            const [architectureResponse, portalResponse, operationalResponse] = await Promise.all([
                 API.patch('/system/settings/architecture', {
                     syncIntervalSeconds: syncInterval,
                     latencyThresholdMs: Number(latencyThreshold),
@@ -79,6 +91,11 @@ export default function SuperAdminSettings() {    const {
                     appTitle,
                     themeColors,
                 }),
+                API.patch('/system/settings/operational', {
+                    logArchivePolicy,
+                    sensitiveDataMasking,
+                    autoBackupTime,
+                }),
             ]);
 
             const { settings, clusterHealth: health } = architectureResponse.data;
@@ -88,6 +105,13 @@ export default function SuperAdminSettings() {    const {
             setLoadBalancing(settings.loadBalancingStrategy);
             setDbOptimizationMode(settings.dbOptimizationMode);
             setClusterHealth(health);
+
+            const compliance = operationalResponse.data.compliance || {};
+            if (compliance.logArchivePolicy) setLogArchivePolicy(compliance.logArchivePolicy);
+            if (compliance.autoBackupTime) setAutoBackupTime(compliance.autoBackupTime);
+            if (compliance.sensitiveDataMasking !== undefined) {
+                setSensitiveDataMasking(compliance.sensitiveDataMasking);
+            }
 
             setAppTitle(portalResponse.data.appTitle);
             setThemeColors(portalResponse.data.themeColors);
@@ -273,15 +297,17 @@ export default function SuperAdminSettings() {    const {
                     <h2>Veri Saklama ve Uyumluluk</h2>
                     <div className="superadmin-settings-kv">
                         <span>Log Arşivleme</span>
-                        <span className="superadmin-settings-chip">KVKK/GDPR</span>
+                        <span className="superadmin-settings-chip">{logArchivePolicy}</span>
                     </div>
                     <div className="superadmin-settings-kv">
                         <span>Hassas Veri Maskeleme</span>
-                        <span className="superadmin-settings-check" aria-hidden="true">✓</span>
+                        <span className="superadmin-settings-check" aria-hidden="true">
+                            {sensitiveDataMasking ? '✓' : '—'}
+                        </span>
                     </div>
                     <div className="superadmin-settings-kv">
                         <span>Oto-Yedekleme</span>
-                        <strong>Her 04:00 AM</strong>
+                        <strong>Her {autoBackupTime} AM</strong>
                     </div>
                 </section>
 

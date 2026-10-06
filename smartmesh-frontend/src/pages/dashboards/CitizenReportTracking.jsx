@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import API from '../../services/api';
+import { resolveIssueCategoryName } from '../../utils/issueCategory';
 import './CitizenReportTracking.css';
 
 const STATUS_FILTERS = [
@@ -43,7 +44,7 @@ const mapIssue = (issue) => {
         code: `SM-${issue.id}`,
         title: issue.title,
         description: issue.description || '',
-        category: issue.Category?.name || 'Genel',
+        category: resolveIssueCategoryName(issue),
         adressText: issue.adressText,
         status,
         statusLabel: statusInfo.label,

@@ -27,6 +27,9 @@ router.patch('/managed/:id/account-status', verifyToken, verifyRole('super_admin
 // Personel / vatandaş admin yapma -> super_admin
 router.patch('/managed/:id/promote-admin', verifyToken, verifyRole('super_admin'), userController.promoteManagedUserToAdmin);
 
+// Süper admin kullanıcı profili (admin / personel / vatandaş) -> super_admin
+router.get('/super-admin/:id/profile', verifyToken, verifyRole('super_admin'), userController.getSuperAdminUserProfile);
+
 // Personel canlı konum güncelleme
 router.patch('/me/location', verifyToken, verifyRole('worker'), userController.updateMyLocation);
 router.patch('/me/profile', verifyToken, userController.updateMyProfile);

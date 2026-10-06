@@ -75,11 +75,54 @@ class UserService {
         const total = adminRows.length;
         const online = adminRows.filter((admin) => admin.isOnline).length;
         const suspended = adminRows.filter((admin) => admin.accountStatus === 'suspended').length;
+        const offline = Math.max(0, total - online);
 
         return {
-            stats: { total, online, suspended },
+            stats: { total, online, offline, suspended },
             admins: adminRows,
         };
+    }
+
+    async getSuperAdminUserProfile(userId) {
+        const ONLINE_WINDOW_MS = 30 * 60 * 1000;
+        const now = Date.now();
+        const { Issue } = require('../models');
+
+        const user = await User.findByPk(userId, {
+            attributes: { exclude: ['password'] },
+        });
+
+        if (!user) {
+            throw new Error('Kullanıcı bulunamadı.');
+        }
+
+        if (!['admin', 'worker', 'citizen'].includes(user.role)) {
+            throw new Error('Bu kullanıcı profili görüntülenemez.');
+        }
+
+        const lastLoginAt = user.lastLoginAt ? new Date(user.lastLoginAt) : null;
+        const profile = {
+            ...user.toJSON(),
+            isOnline:
+                lastLoginAt !== null && now - lastLoginAt.getTime() <= ONLINE_WINDOW_MS,
+        };
+
+        if (user.role === 'worker') {
+            profile.activeTasks = await Issue.count({
+                where: {
+                    assignedWorkerId: user.id,
+                    status: { [Op.in]: ['assigned', 'in_progress'] },
+                },
+            });
+        }
+
+        if (user.role === 'citizen') {
+            profile.reportCount = await Issue.count({
+                where: { citizenId: user.id },
+            });
+        }
+
+        return profile;
     }
 
     async getManagedUsers() {
@@ -368,11 +411,14 @@ class UserService {
         });
     }
     //Kullanıcıyı güncelleyen fonksiyon
-    async updateUser(id,updateData){
-        const user=await User.findByPk(id);
+    async updateUser(id, updateData) {
+        const { SystemLog } = require('../models');
+        const user = await User.findByPk(id);
         if (!user) {
             throw new Error('User not found');
         }
+
+        const previousStatus = user.accountStatus;
 
         if (updateData.accountStatus === 'suspended') {
             const reason = updateData.suspensionReason?.trim();
@@ -389,7 +435,24 @@ class UserService {
         if (updateData.password) {
             updateData.password = await bcrypt.hash(updateData.password, 10);
         }
-        return await user.update(updateData);
+
+        const updatedUser = await user.update(updateData);
+
+        if (updateData.accountStatus && updateData.accountStatus !== previousStatus) {
+            if (updateData.accountStatus === 'suspended') {
+                await SystemLog.create({
+                    level: 'warning',
+                    message: `${user.name} (${user.role}) hesabı askıya alındı: ${updateData.suspensionReason}`,
+                });
+            } else {
+                await SystemLog.create({
+                    level: 'info',
+                    message: `${user.name} (${user.role}) hesabının askısı kaldırıldı.`,
+                });
+            }
+        }
+
+        return updatedUser;
     }
     //Kullanıcıyı silen fonksiyon
     async deleteUser(id) {
